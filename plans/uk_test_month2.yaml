@@ -1,0 +1,59 @@
+# Second launch, same tool, no code changes: re-open the UK as its OWN test (month 2).
+#
+# In the old account Search_NonBrand_UK ran inside the US shared budget, took ~31% of US spend and
+# recorded 0 conversions on 4,944 clicks. Here it comes back the safe way:
+#   - its own market, currency and budget (capped at ~USD 2K), nothing shared with the US;
+#   - a conversion event verified for GB specifically (a US check does not count);
+#   - a stop rule in the checklist: 0 trials after 600 clicks = pause and investigate.
+
+account:
+  name: UK non-brand search test, month 2
+  launch_date: 2027-02-01
+  days_in_month: 28
+  currency: GBP
+  monthly_budget: 1600
+  cpa_target: {min: 200, max: 225}          # ~USD 250-280 at 1.25 USD/GBP
+  channel_split: {google: 1.0, tolerance: 0}
+  brand_terms: [agentstack]
+  naming: {market_suffix: true}
+  utm:
+    source: {google: google}
+    medium: paid
+  checklist:
+    - "Stop rule: 0 trials after 600 clicks = pause and investigate (location settings, landing, conversion action)"
+    - Location option set to Presence (people in the UK), not Presence or interest
+
+tracking:
+  last_funnel_change: 2026-09-22
+  events:
+    google_trial_uk:
+      platform: google
+      event: Trial signup
+      markets: [GB]
+      verified: true
+      verified_on: 2027-01-28
+      evidence: Test trial from a UK IP on the GBP pricing page, seen in Google Ads and in PostHog
+
+google:
+  budget: 1600
+  campaigns:
+    - name: Search_NonBrand_GB
+      type: search
+      market: GB
+      budget: 1600
+      expected_cpa: 220
+      conversion_event: google_trial_uk
+      bid_strategy: manual_cpc
+      reason: Capped test with its own budget. Judged on clicks to trials first, CPA only after 600 clicks.
+      negative_keywords: [free, jobs, course]
+      ad_groups:
+        - name: Agency_Reporting
+          max_cpc: 2.5
+          keywords:
+            - {text: agency reporting software, match: phrase}
+            - {text: automated client reporting, match: exact}
+          ads:
+            - final_url: https://www.example.com/uk/reporting
+              path1: reporting
+              headlines: [Automated Client Reports, Built for UK Agencies, Start a Free Trial]
+              descriptions: [Client reports built by agents from your data. Prices in GBP., Free 14-day trial. Cancel anytime.]

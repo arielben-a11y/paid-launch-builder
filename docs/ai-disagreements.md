@@ -1,0 +1,24 @@
+# Where I disagreed with the AI
+
+Logged when it happened (20 Dec 2026), in my working notes in Spanish; this is the English summary.
+Each row: what the AI proposed, what I decided, and the number or reason behind it.
+
+| # | AI proposed | I decided | Why |
+|---|---|---|---|
+| 1 | Meta in 3 campaigns (Advantage+ 40K, creative testing 22K, retargeting 3K) | One campaign, broad targeting, the work goes into creative; month-1 priority is fixing CAPI | Split 3 ways, no campaign exits learning (39, 17 and 7.5 trials/week); together they make 57 to 68. With Andromeda the creative does the targeting |
+| 2 | A USD 260 cost-per-result cap once CAPI is fixed | No cap; value rules instead | A cap pushes delivery into the few ads that already convert and stops exploration; reach was already down 27% in 9 weeks |
+| 3 | Retargeting at 0, incrementality test in month 2 | 0 until CAPI is fixed, then rebuilt and judged on trial-to-paid | Assumption: retargeting drives paid conversions more than trials, and the data only measures trials. Asked the company for trial-to-paid by source |
+| 4 | Two ad sets (proven / new) with a guaranteed 15-20% floor for new ads | One ad set; 10 to 20 ads; 4 to 6 concepts rotated weekly | Two ad sets split the signal the consolidation is meant to join |
+| 5 | A separate creative-testing campaign, then a second ad set; it also misread my method as Creative Testing / partnership ads | Test inside the same ad set with "Push delivery to this ad" (up to 7 days per ad) | Keeps one signal and still forces spend on new ads. The AI did not know the feature; I corrected it by name |
+| 6 | Judge each new ad at USD 750 spend | USD 860 | ~3x the 280 ceiling: 3 trials = CPA 287, right at target |
+| 7 | Brand: one ad group, target impression share 90% | 4 ad groups by intent, manual CPC, cross negatives, Quality Score work | Brand converts worse per click than NonBrand (1.09% vs 1.35%) with an 18% CTR, low for brand: likely broad exploratory terms inside Brand |
+| 8 | Keep Meta/Google at 65/55 | 60/60 | Google spent its cap every day and US lost 30% of impressions when the UK launched: unmet demand. Compare the same weeks (Meta broken vs Google without UK), not different periods |
+| 9 | NonBrand on Maximize conversions with tCPA 290 | Manual CPC plus a daily auction agent per keyword | Fine control in a small account, bids judged on sales, not trials |
+| 10 | PMax: brand exclusion only | Also NonBrand's exact keywords as PMax negatives | PMax and NonBrand must not compete for the same searches, or PMax's CPA cannot be read |
+| 11 | PMax with no target for 2 weeks | tCPA 300 from day 1 | PMax got worse from 07/09 (CVR 1.40% to 1.07%, CPA 299 to 393); with no target it spends everything anyway |
+| 12 | NonBrand: budget, bidding and ad groups only, optimised to trials | Ad customizers, and optimise towards opportunity and sale (offline CRM conversions) | In B2B SaaS a cheap trial that never pays is not a win |
+| 13 | Brand target impression share 90% | 80% to 90% | The last 10% is mixed queries where CPC can be too high for what it brings |
+| 14 | No competitor campaign | Small competitor test, 2-4% of Google | Standard in B2B SaaS; kept small so NonBrand keeps its budget |
+| 15 | Brand budget estimated from impression-share scenarios (100/90/80/70%) | Do not estimate: ask the account for the real impression share; provisional split until then | A budget built on an assumed impression share is a made-up number |
+
+Rows 10, 7 (cross negatives) and 11 (target CPA range check) are encoded in the build: see `negatives_from`, `cross_negatives` and `target_cpa` in `plans/us_month1.yaml`.
