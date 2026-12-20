@@ -9,7 +9,7 @@ One YAML file describes the month's paid plan. One command checks it and writes 
 | `launch_summary.md` | Budget, daily budget, expected CPA and trials per campaign, the reason for each, blended CPA |
 | `launch_checklist.md` | What a person ticks before turning anything on (measurement first) |
 
-Everything is created **paused**. Nothing is written if the plan has a single problem.
+Every campaign is created **paused** (ad sets, ad groups and ads inside are ready, so one switch per campaign turns it on). Nothing is written if the plan has a single problem.
 
 ## Run it (3 commands)
 
@@ -53,7 +53,7 @@ Copy a plan, edit it, run it. No code changes. `plans/uk_test_month2.yaml` is th
 # -> conversion event 'meta_trial' is not verified. Do not launch: the platform would optimise blind...
 ```
 
-A plan has five parts: `account` (budget, currency, launch date, CPA range, channel split, brand terms, naming, UTMs, extra checklist steps), `tracking` (conversion events with verification date and evidence), `meta`, `google` (campaigns with budget, expected CPA, reason, bidding, ad sets or ad groups, ads). `plans/us_month1.yaml` is commented field by field.
+A plan has five parts: `account` (budget, currency, launch date, CPA range, channel split, brand terms, naming, UTMs, extra checklist steps), `tracking` (conversion events with verification date and evidence), `meta`, `google` (campaigns with market, language, budget, expected CPA, reason, bidding, ad sets or ad groups, ads). For a new market change `market`, `language` (2-letter code, default `en`), `currency`, the `_US` name suffix and the markets each conversion event was verified for. Mark a deliberate experiment with `test: true` to accept an expected CPA above the target. `plans/us_month1.yaml` is commented field by field.
 
 ## File formats and sources
 

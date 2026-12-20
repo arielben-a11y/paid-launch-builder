@@ -14,6 +14,7 @@ Nothing is written unless the whole plan passes.
 import argparse
 import csv
 import datetime as dt
+import math
 import os
 import re
 import sys
@@ -47,7 +48,8 @@ NUM = (int, float)
 
 
 def is_num(x):
-    return isinstance(x, NUM) and not isinstance(x, bool)
+    """A real, finite number (YAML also accepts .nan and .inf, which would poison every total)."""
+    return isinstance(x, NUM) and not isinstance(x, bool) and math.isfinite(x)
 
 
 def isin(x, coll):
@@ -262,10 +264,13 @@ def validate(data):
                     c.err(w, "needs expected_cpa (the CPA you plan on, from the data) to check the CPA target")
                 else:
                     model["expected_cpa"] = exp
-                    if hi and exp > hi * 1.5:
+                    if hi and exp > hi * 1.5 and camp.get("test") is not True:
                         c.warn(w, "expected CPA %s is over 1.5x the target max %s: say why in 'reason'" % (fmt(exp), fmt(hi)))
                 if b / float(days) < 10:
                     c.warn(w, "daily budget below 10 %s will hardly spend" % cur)
+            lang = camp.get("language", "en")
+            if not isinstance(lang, str) or not re.match(r"^[a-z]{2}$", lang):
+                c.err(w, "language must be a 2-letter code like en, de, es (got %r)" % (lang,))
             check_event(c, camp, w, ch, market, events, funnel_change, launch)
             if ch == "meta":
                 validate_meta(c, camp, w, check_name, lo, hi)

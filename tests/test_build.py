@@ -182,6 +182,22 @@ def test_brand_term_in_nonbrand_keyword():
     assert "brand term inside non-brand keyword" in errors(d)
 
 
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+def test_nan_and_inf_are_rejected(value):
+    d = plan()
+    camp(d, "Search_NonBrand_US")["budget"] = value
+    camp(d, "PMax_US")["expected_cpa"] = value
+    d["account"]["monthly_budget"] = value
+    e = errors(d)
+    assert "must be a non-negative number" in e and "needs expected_cpa" in e and "monthly_budget" in e
+
+
+def test_language_code():
+    d = plan()
+    camp(d, "Search_NonBrand_US")["language"] = "English"
+    assert "language must be a 2-letter code" in errors(d)
+
+
 def test_headline_too_long():
     d = plan()
     camp(d, "Search_NonBrand_US")["ad_groups"][0]["ads"][0]["headlines"][0] = "x" * 31

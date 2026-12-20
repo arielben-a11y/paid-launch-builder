@@ -107,6 +107,7 @@ google:
     - name: Search_NonBrand_US
       type: search
       market: US
+      language: en                          # ad language targeting (2-letter code); default en
       budget: 30000
       expected_cpa: 292                     # NonBrand CPA before the UK campaign took its budget
       conversion_event: google_trial
@@ -226,6 +227,7 @@ google:
       market: US
       budget: 2000                          # 3.3% of Google: a test, judged on CTR/CVR in month 1, on CPA in month 2
       expected_cpa: 600
+      test: true                            # a test may run above the CPA target; it still counts in the blended CPA
       conversion_event: google_trial
       bid_strategy: manual_cpc
       reason: Small test on the biggest competitors, built from search terms and auction insights.
