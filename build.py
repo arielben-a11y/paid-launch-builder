@@ -968,7 +968,8 @@ def google_client(env_path):
     if missing:
         where = env_path if os.path.isfile(env_path) else "%s (file not found)" % env_path
         return None, ("Google Ads credentials missing in %s: %s. Copy .env.example to .env.local and fill it "
-                      "(see README, 'Live Google Ads'). The file-based commands work without it."
+                      "or set them as environment variables (in GitHub Actions: repository secrets). See README, 'Live on Google "
+                      "Ads'. The file-based commands work without it."
                       % (where, ", ".join(missing)))
     try:
         return google_ads.Client(cfg), None

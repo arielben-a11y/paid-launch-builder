@@ -1,0 +1,45 @@
+# Daily check of the live Google Ads account against the plan: catches the week-3 mistakes (a budget changed,
+# a UTM broken, a keyword paused) the day they happen. A difference fails the run, and GitHub emails the owner.
+#
+# OFF on purpose: it only runs by hand (Actions > Daily live review > Run workflow).
+# To turn it on: add the repository secrets below (Settings > Secrets and variables > Actions), then remove the
+# '#' in front of the two schedule lines.
+#   GOOGLE_ADS_CLIENT_ID, GOOGLE_ADS_CLIENT_SECRET, GOOGLE_ADS_REFRESH_TOKEN,
+#   GOOGLE_ADS_LOGIN_CUSTOMER_ID, GOOGLE_ADS_CUSTOMER_ID (optional: GOOGLE_ADS_DEVELOPER_TOKEN)
+name: Daily live review
+on:
+  workflow_dispatch:
+    inputs:
+      plan:
+        description: Plan to compare the account against
+        default: plans/demo_test_account.yaml
+#  schedule:
+#    - cron: "0 11 * * *"   # 08:00 in Buenos Aires, every day
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Review the live account against the plan
+        env:
+          GOOGLE_ADS_CLIENT_ID: ${{ secrets.GOOGLE_ADS_CLIENT_ID }}
+          GOOGLE_ADS_CLIENT_SECRET: ${{ secrets.GOOGLE_ADS_CLIENT_SECRET }}
+          GOOGLE_ADS_REFRESH_TOKEN: ${{ secrets.GOOGLE_ADS_REFRESH_TOKEN }}
+          GOOGLE_ADS_LOGIN_CUSTOMER_ID: ${{ secrets.GOOGLE_ADS_LOGIN_CUSTOMER_ID }}
+          GOOGLE_ADS_CUSTOMER_ID: ${{ secrets.GOOGLE_ADS_CUSTOMER_ID }}
+          GOOGLE_ADS_DEVELOPER_TOKEN: ${{ secrets.GOOGLE_ADS_DEVELOPER_TOKEN }}
+          PLAN: ${{ inputs.plan || 'plans/demo_test_account.yaml' }}
+        run: python build.py review "$PLAN" --google-live --out out
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: review-report
+          path: out/review_report.md
+          if-no-files-found: ignore

@@ -1,0 +1,37 @@
+# Every push: the tests, and every plan in plans/ through the same validation a launch goes through.
+# No credentials: the Google Ads API is mocked in the tests.
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.9", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -r requirements.txt
+      - name: Tests
+        run: python -m pytest -q
+      - name: Every plan passes the launch checks
+        run: |
+          for p in plans/*.yaml; do
+            echo "== $p"
+            python build.py "$p" --check
+          done
+      - name: The review finds the planted mistakes and passes on the tool's own files
+        run: |
+          python build.py plans/us_month1.yaml --out out
+          python build.py review plans/us_month1.yaml --google out/google_ads_editor.csv --meta out/meta_bulk_import.csv --out out
+          set +e
+          python build.py review plans/us_month1.yaml --google examples/google_export_after_upload.csv --meta examples/meta_export_after_upload.csv --out out
+          code=$?
+          set -e
+          test "$code" = 1
