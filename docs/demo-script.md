@@ -17,7 +17,8 @@ first API call is warm. Each step waits for Enter: say the line, then press Ente
 | 3:35 | 8. Budget changed | "Here is why the second half matters. The expensive mistake in paid is rarely on launch day. It's in week 3, when someone touches a budget or breaks a UTM and nobody sees it. I'm doing that now: Brand's daily budget goes to 600 by hand." |
 | 4:00 | 9. Review catches it | "The same review catches it, with the number and what the plan says. In the repo it runs daily as a GitHub Action, off until the secrets are added; a difference fails the run and emails the owner." |
 | 4:25 | 10. Restore | "Put the plan's value back, check again: zero." |
-| 4:40 | (README, 'Reuse it') | "To reuse it: copy the plan, edit it, run the same three commands. No code. The UK test plan is the second example. Next steps: PMax and Meta by API. The repo has the tests, the CI, and where I disagreed with the AI while building it." |
+| 4:40 | 11. Meta review | "Same review on Meta, from the Ads Manager export: an ad with no utm_content, so PostHog can't read it, and an ad targeting the UK. The same mistake this account already made." |
+| 4:55 | (README, 'Reuse it') | "To reuse it: copy the plan, edit it, run the same three commands. No code. The UK test plan is the second example. Next steps: PMax and Meta by API. The repo has the tests, the CI, and where I disagreed with the AI while building it." |
 
 If something fails live: the refresh token of a test OAuth app lasts 7 days (renew it), or Google is slow (run the
 step again: campaigns already created are left alone, and step 0 resets the account).

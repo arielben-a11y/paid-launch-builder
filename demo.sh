@@ -57,3 +57,7 @@ echo "(exit code $?: in the daily GitHub Action this fails the run and emails th
 step "10. Put the plan's budget back and check again"
 $PY tools/set_budget.py "$DRIFT_CAMPAIGN" --restore "$DEMO"
 $PY build.py review "$DEMO" --google-live --out "$TMP/out"
+
+step "11. Meta: the same review on an Ads Manager export" "Meta goes by bulk file today. This export was edited on purpose: one ad lost its UTMs, another targets the UK."
+$PY build.py review "$PLAN" --meta examples/meta_export_after_upload.csv --out "$TMP/out"
+echo "(exit code $?: the review fails the same way on Meta)"
