@@ -364,6 +364,7 @@ def check_event(c, camp, w, ch, market, events, funnel_change, launch):
     if risk is None:
         return None
     # Launching on an untrusted event: allowed, with guardrails.
+    before = len(c.errors)
     fix_by = as_date(ev.get("fix_by"))
     if fix_by is None:
         c.err(w, "%s: add tracking.events.%s.fix_by (the date tracking will be fixed, like 2027-01-14)" % (risk, key))
@@ -376,8 +377,9 @@ def check_event(c, camp, w, ch, market, events, funnel_change, launch):
         c.err(w, "%s: no cost cap or target CPA on an untrusted event. The platform would hit its target on the "
                  "trials it can see and cut delivery on the ones it misses. Use highest_volume / maximize_conversions "
                  "until the event is verified" % risk)
-    c.warn(w, "LAUNCHES WITH MEASUREMENT AT RISK: %s. Fix by %s; until then judge it with: %s"
-           % (risk, ev.get("fix_by"), ev.get("measure_with")))
+    if len(c.errors) == before:
+        c.warn(w, "LAUNCHES WITH MEASUREMENT AT RISK: %s. Fix by %s; until then judge it with: %s"
+               % (risk, ev.get("fix_by"), ev.get("measure_with")))
     return risk
 
 
@@ -706,7 +708,7 @@ def checklist(m):
             risky.setdefault(cm["raw"]["conversion_event"], []).append(cm["name"])
     for key, ev in m["events"].items():
         if key in risky:
-            out += ["- [ ] `%s` is NOT trusted (%s): fix it by %s. Campaigns on it: %s" % (
+            out += ["- [ ] **AT RISK**: `%s` (%s) is not trusted yet: fix it by %s. Campaigns on it: %s" % (
                         key, ev["event"], ev.get("fix_by"), ", ".join(risky[key])),
                     "  - [ ] Until then judge those campaigns with: %s (not with the platform's numbers)" % ev.get("measure_with"),
                     "  - [ ] No cost cap, no target CPA and no big budget jumps on them until it is fixed",
@@ -797,8 +799,9 @@ def google_entities(rows):
         camp, ag, kw = r.get("campaign", ""), r.get("ad group", ""), r.get("keyword", "")
         if not camp:
             continue
-        if r.get("budget"):
-            e["campaign"].setdefault(camp, r)
+        if not (ag or kw or r.get("asset group")) and any(
+                r.get(f) for f in ("campaign type", "campaign status", "budget", "bid strategy type")):
+            e["campaign"].setdefault(camp, r)  # a campaign row: campaign settings, nothing below campaign level
         if r.get("location"):
             e["location"].add((camp, r["location"].lower()))
         if kw:
@@ -870,7 +873,13 @@ def review(m, google_path=None, meta_path=None):
                 notes.append("%s: no export given, not reviewed" % label)
             continue
         live, cols = read_table(path)
+        key_col = "campaign" if label == "Google" else "campaign name"
+        if key_col not in cols:
+            raise ValueError("%s has no '%s' column: it does not look like a %s export (got: %s)"
+                             % (path, key_col, label, ", ".join(sorted(cols))[:200]))
         plan_e, live_e = ent_fn(planned), ent_fn(live)
+        if plan_e["campaign"] and not set(plan_e["campaign"]) & set(live_e["campaign"]):
+            diffs.append("%s: no campaign in this export matches the plan. Wrong export, or wrong plan?" % label)
         compare(label, plan_e, live_e, fields, cols, diffs, unchecked)
         n = sum(len(v) for v in plan_e.values())
         notes.append("%s: %d planned items compared against %d export rows" % (label, n, len(live)))

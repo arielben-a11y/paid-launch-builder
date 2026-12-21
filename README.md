@@ -33,7 +33,7 @@ After uploading, export the account (Google Ads Editor: Account > Export, CSV; M
 .venv/bin/python build.py review plans/us_month1.yaml --google examples/google_export_after_upload.csv --meta examples/meta_export_after_upload.csv
 ```
 
-It finds the 6 planted problems: a UK campaign nobody planned, a budget typed wrong, a keyword lost in the upload, UTMs dropped from one ad, an ad set targeting the UK. Exit code 1 and `out/review_report.md`. Run it on the files `build.py` just wrote and it reports a match.
+It finds the 5 planted mistakes (6 differences): a UK campaign nobody planned (the campaign and its location), a budget typed wrong, a keyword lost in the upload, UTMs dropped from one ad, an ad targeting the UK. Exit code 1 and `out/review_report.md`. Run it on the files `build.py` just wrote and it reports a match (exit 0). It compares the columns the export has and lists the ones it could not check; an export that is not from the platform, or from another plan, is called out. Exit code 2 = a file could not be read (plan, export, or output folder).
 Tests: `.venv/bin/python -m pytest -q`. Python 3.9+, one dependency (PyYAML).
 
 ## What it refuses to launch, and what it launches with a flag

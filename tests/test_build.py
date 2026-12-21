@@ -306,3 +306,24 @@ def test_review_bad_inputs_exit_cleanly(tmp_path, capsys):
     empty.write_text("")
     assert build.main(["review", p, "--google", str(empty)]) == 2
     assert "Traceback" not in capsys.readouterr().out
+
+
+def test_review_without_budget_column_does_not_invent_missing_campaigns(tmp_path):
+    p = os.path.join(PLANS, "us_month1.yaml")
+    build.main([p, "--out", str(tmp_path)])
+    rows = list(csv.DictReader(open(tmp_path / "google_ads_editor.csv", encoding="utf-8")))
+    cols = [c for c in rows[0] if c != "Budget"]
+    cut = tmp_path / "no_budget.csv"
+    with open(cut, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+    assert build.main(["review", p, "--google", str(cut), "--out", str(tmp_path)]) == 0
+    report = (tmp_path / "review_report.md").read_text()
+    assert "MISSING" not in report and "not checked: Google budget" in report
+
+
+def test_review_rejects_a_file_that_is_not_an_export(tmp_path):
+    other = tmp_path / "other.csv"
+    other.write_text("a,b\n1,2\n")
+    assert build.main(["review", os.path.join(PLANS, "us_month1.yaml"), "--google", str(other)]) == 2
