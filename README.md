@@ -110,6 +110,11 @@ Today: bulk files, imported in Google Ads Editor (its Check changes validates be
 - **Meta bulk import.** Headers follow the Ads Manager import template (Ads Manager > Import & export > Import ads in bulk). Meta does not publish a fixed column list, and the template varies by account and objective, so the column names live in one list (`META_COLS` in `build.py`). Before the first real upload, export a template from the target account and align that list. Creatives are uploaded with the file (image or video names in the CSV).
 - Not in the files (manual steps the checklist lists): the PMax brand exclusion list, Meta "Push delivery to this ad", value rules.
 
+## What the AI got wrong, and how I caught it
+
+1. **Task 1, Meta frequency.** The AI built the Meta analysis as if it had every number, but it didn't include frequency. Frequency is the first thing I check on a Meta account, so I asked for it. It changed three conclusions: UGC_Founder_v2 was paused when its CTR started to wear (frequency 3.85) while it was still the cheapest ad ($200 CPA); Advantage+ reach fell 27% in 9 weeks; and doubling Meta spend would mostly push frequency up, because reach was already falling.
+2. **Task 2, bulk files vs API.** The first build made bulk files the main upload path. I doubted that bulk upload works better than a script and asked to verify it. The AI admitted it had overrated the one advantage of bulk files (no keys needed). I checked it on Google Ads test accounts, and that is where `push --validate-only` and `review --google-live` come from: Google runs its own checks before anything is created, and the account is read back against the plan.
+
 ## How I worked with AI
 
 I used Claude (Claude Code) for the data analysis, the campaign plan and this build. The full chat history is linked in the submission doc.
@@ -123,7 +128,7 @@ How I kept the AI honest on this assessment:
    - `atlas-challenger`: a senior media buyer who attacks every structure, budget and scaling decision with the data.
    - `atlas-panel`: the hiring team (Head of Brand, technical founder, sceptical media buyer) scoring each draft.
    - `atlas-qa-build`: clones this repo clean, follows only this README, and tries to break the build.
-3. **A disagreement log**, written when each disagreement happened: [docs/ai-disagreements.md](docs/ai-disagreements.md). 23 decisions where I overruled the AI, each marked with its task (Task 1: 17, Task 2: 2, Task 3: 4), with the number behind each. Seven of them are encoded in this tool (listed under the table): row 16 turned the tracking check from a hard stop into a flagged launch and added the review step after the upload; row 23 made the daily live review a built workflow instead of a next step.
+3. **A disagreement log**, written when each disagreement happened: [docs/ai-disagreements.md](docs/ai-disagreements.md). 26 decisions where I overruled the AI, each marked with its task (Task 1: 18, Task 2: 4, Task 3: 4), with the number behind each. Nine of them are encoded in this tool (listed under the table): row 16 turned the tracking check from a hard stop into a flagged launch and added the review step after the upload; row 23 made the daily live review a built workflow instead of a next step.
 4. **Tests that try to break it.** Besides one test per rule, a test puts junk (empty, text, numbers, lists) into every field of the plan and checks the tool never crashes with a traceback. It caught several crashes on malformed plans while the tool was being built; all fixed.
 
 ## Files

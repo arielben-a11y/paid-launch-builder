@@ -1,6 +1,6 @@
 # Where I disagreed with the AI
 
-Logged when it happened (20 and 21 Dec 2026), in my working notes in Spanish; this is the English summary.
+Logged when it happened (20 and 21 Dec 2026), each row marked with its task, in my working notes in Spanish; this is the English summary.
 Each row: what the AI proposed, what I decided, and the number or reason behind it.
 
 ## How the AI was set up
@@ -17,7 +17,7 @@ I didn't work with one chat. Every draft went through agents I had already built
 
 The planning model drafts; the agents run on a cheaper model, and the review agents only read. Every number that reaches a deliverable is recomputed from the Excel (`checks/task3_checks.py` for Task 3).
 
-**Why Task 3 has fewer rows than Task 1:** the agents already carry the rules I set in Tasks 1 and 2 (one signal per campaign, PostHog over platform numbers, no estimated data). So most corrections in Task 3 happened between agents and the draft before it reached me. This table only logs the decisions where I overruled the AI. The agents also caught mistakes of mine: the second-chance clause of my USD 860 rule (click-to-trial 1.1%+ with under 3 trials) could never trigger, so I removed it.
+**Why Task 3 has fewer rows than Task 1:** the agents already carry the rules I set in Tasks 1 and 2 (one signal per campaign, PostHog over platform numbers, no estimated data). So most corrections in Task 3 happened between agents and the draft before it reached me. This table only logs the decisions where I overruled the AI. The agents also caught mistakes of mine: the second-chance clause of my USD 860 rule (click-to-trial 1.1%+ with under 3 trials) could never trigger, so I removed it. And on Task 2 the AI stopped an order of mine: I had the live review right after the validate-only push, but validate_only creates nothing, so the review would have compared the plan with an empty account. The real push to the test account had to come first, and I changed the order.
 
 **Privacy:** the full chat history is shared with Search Atlas. The working sessions hold no personal data and no client names, and I checked this repo for both before publishing it.
 
@@ -48,7 +48,10 @@ The planning model drafts; the agents run on a cheaper model, and the review age
 | 21 | Task 1 | Brand geo holdout in month 2, because month 1 changes too many things at once to read it | Holdout in the last 15 days of month 1: Brand off in a group of states, organic + direct compared with the rest | The first half of the month fixes the basics (UK, the Meta event, campaign structure); the second half is then a clean base. Month 1 ends with everything fixed and with a read on how much of Brand is incremental, instead of waiting for month 2 |
 | 22 | Task 1 | Inside the 13K for Brand + competitor: Brand ~11K, competitor ~2K (3%) | Brand 11.5K, competitor 1.5K (2.5%) until the account shares impression share; final split after month 1, with the data fixed | Brand has the best CPA: without impression share, the margin goes to what already performs, and the competitor test sits at the floor of the 2% to 4% range |
 | 23 | Task 2 | Leave the daily live review (GitHub Actions cron) as a "next step" in the README, not built: it watches a test account nobody touches and needs the refresh token as a secret of a public repo | Build it and leave it ready: the workflow written and tested, off until there is a real account and the secrets are added | The value of the build is watching the account all month, not only on upload day: the expensive mistake shows up in week 3 (a budget touched, a UTM broken). Building it shows the piece exists; turning it on is configuration, not development |
+| 24 | Task 1 | A Meta analysis presented as complete, with no frequency in it | Add frequency per ad and per week before drawing conclusions | Frequency is the first thing I check on Meta. With it: UGC_Founder_v2 was paused when its CTR started to wear (frequency 3.85) while it was still the cheapest ad ($200 CPA); Advantage+ reach fell 27% in 9 weeks; doubling Meta would mostly push frequency up while reach is already falling |
+| 25 | Task 2 | Bulk files as the main upload path, the API as "phase 2" | I doubted bulk upload beats a script and asked to verify it. Built the API path on Google Ads test accounts: `push --validate-only`, then `push`, then `review --google-live` | The AI admitted it had overrated the one advantage of bulk files (no keys). By API, Google runs its own checks before anything is created, and the account can be read back against the plan every day |
+| 26 | Task 2 | The build ended at the CSV files | The build has to reach the platforms (MCP, API, browser, Ads Editor), check before each upload and compare the account with the plan afterwards. I raised the gap; the AI proposed the solution | That became `docs/upload-options.md` and `build.py review`. A correct file does not prove the account ended up matching the plan |
 
-By task: Task 1 rows 1 to 15, 21 and 22; Task 2 rows 16 and 23; Task 3 rows 17 to 20.
+By task: Task 1 rows 1 to 15, 21, 22 and 24; Task 2 rows 16, 23, 25 and 26; Task 3 rows 17 to 20.
 
-Encoded in the build: rows 10, 7 (cross negatives), 11 (target CPA range check), 16 (flagged launch on untrusted tracking, plus `build.py review`), 21 and 22 (`plans/us_month1.yaml`: the holdout in the Brand checklist, the 11.5K / 1.5K budgets) and 23 (`.github/workflows/daily-review.yml`).
+Encoded in the build: rows 10, 7 (cross negatives), 11 (target CPA range check), 16 (flagged launch on untrusted tracking, plus `build.py review`), 21 and 22 (`plans/us_month1.yaml`: the holdout in the Brand checklist, the 11.5K / 1.5K budgets), 23 (`.github/workflows/daily-review.yml`), 25 (`build.py push`, `review --google-live`) and 26 (`build.py review`, `docs/upload-options.md`).
