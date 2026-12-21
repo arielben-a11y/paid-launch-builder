@@ -144,3 +144,12 @@ tests/                   pytest suite (test_google_api.py: push and live review 
 docs/ai-disagreements.md where I overruled the AI
 .claude/agents/          the review agents
 ```
+
+## Task 3 data checks
+
+`checks/task3_checks.py` recomputes every data number in the Task 3 answer (measurement gaps, the UK zero, Brand vs non-Brand, table reconciliation, ad CPA ranges, winner-rule odds, doubling scenarios) from the assessment Excel, read-only:
+
+```bash
+.venv/bin/python checks/task3_checks.py path/to/Paid_Performance_Assessment_Data.xlsx
+```
+
