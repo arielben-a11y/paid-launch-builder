@@ -93,12 +93,14 @@ google:
     - name: Search_Brand_US
       type: search
       market: US
-      budget: 11000
+      budget: 11500                         # Brand has the best CPA: the margin goes here until impression share arrives
       expected_cpa: 154
       conversion_event: google_trial
       bid_strategy: manual_cpc
       is_brand: true
       cross_negatives: true                 # every brand search lands in exactly one ad group
+      checklist:
+        - "Holdout in the last 15 days of the month: Brand off in a group of US states, organic + direct compared with the rest"
       reason: >-
         Cheapest trials (CPA 154) and budget-limited since the UK launch. Four ad groups by intent, manual CPC,
         aim for 80% to 90% impression share; final budget once the account shares real impression share.
@@ -135,7 +137,7 @@ google:
     - name: Search_Competitor_US
       type: search
       market: US
-      budget: 2000                          # 3.3% of Google: a test, judged on CTR/CVR in month 1, on CPA in month 2
+      budget: 1500                          # 2.5% of Google: a test, judged on CTR/CVR in month 1, on CPA in month 2
       expected_cpa: 600
       test: true                            # a test may run above the CPA target; it still counts in the blended CPA
       conversion_event: google_trial

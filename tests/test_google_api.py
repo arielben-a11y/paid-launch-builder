@@ -250,7 +250,7 @@ def test_operations_follow_the_editor_rows():
     assert camp["finalUrlSuffix"].startswith("utm_source=google&utm_medium=paid&utm_campaign=Search_Brand_US")
     negs = [o for o in ops if o.get("adGroupCriterionOperation", {}).get("create", {}).get("negative")]
     assert len(negs) == 21  # cross negatives: every brand ad group blocks the other groups' 7 keywords
-    assert ops[0]["campaignBudgetOperation"]["create"]["amountMicros"] == str(int(round(11000 / 31.0 * 100)) * 10000)
+    assert ops[0]["campaignBudgetOperation"]["create"]["amountMicros"] == str(int(round(11500 / 31.0 * 100)) * 10000)
     assert len(ops) == len(labels)
 
 

@@ -123,7 +123,7 @@ How I kept the AI honest on this assessment:
    - `atlas-challenger`: a senior media buyer who attacks every structure, budget and scaling decision with the data.
    - `atlas-panel`: the hiring team (Head of Brand, technical founder, sceptical media buyer) scoring each draft.
    - `atlas-qa-build`: clones this repo clean, follows only this README, and tries to break the build.
-3. **A disagreement log**, written when each disagreement happened: [docs/ai-disagreements.md](docs/ai-disagreements.md). 16 decisions where I overruled the AI, with the number behind each. Four of them shaped this tool: the last one turned the tracking check from a hard stop into a flagged launch, and added the review step after the upload.
+3. **A disagreement log**, written when each disagreement happened: [docs/ai-disagreements.md](docs/ai-disagreements.md). 23 decisions where I overruled the AI, each marked with its task (Task 1: 17, Task 2: 2, Task 3: 4), with the number behind each. Seven of them are encoded in this tool (listed under the table): row 16 turned the tracking check from a hard stop into a flagged launch and added the review step after the upload; row 23 made the daily live review a built workflow instead of a next step.
 4. **Tests that try to break it.** Besides one test per rule, a test puts junk (empty, text, numbers, lists) into every field of the plan and checks the tool never crashes with a traceback. It caught several crashes on malformed plans while the tool was being built; all fixed.
 
 ## Files
