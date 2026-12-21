@@ -18,6 +18,7 @@ import math
 import os
 import re
 import sys
+import time
 
 try:
     import yaml
@@ -1027,7 +1028,13 @@ def push(m, client, validate_only, say=print):
     if not validate_only and not rejected:
         for name, ops in ready:
             try:
-                client.mutate(ops)
+                try:
+                    client.mutate(ops)
+                except ga.ApiError as e:
+                    if not any(w in str(e.details) for w in ("CONCURRENT_MODIFICATION", "INTERNAL", "TRANSIENT")):
+                        raise
+                    time.sleep(3)  # Google asks to retry these
+                    client.mutate(ops)
                 results[[r[0] for r in results].index(name)] = (name, "CREATED", ["%d operations, paused" % len(ops)])
             except ga.ApiError as e:
                 results[[r[0] for r in results].index(name)] = (name, "FAILED", [m_ for _, m_ in e.details] or [str(e)])

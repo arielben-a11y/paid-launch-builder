@@ -37,7 +37,7 @@ After uploading, export the account (Google Ads Editor: Account > Export, CSV; M
 ```
 
 It finds the 5 planted mistakes (6 differences): a UK campaign nobody planned (the campaign and its location), a budget typed wrong, a keyword lost in the upload, UTMs dropped from one ad, an ad targeting the UK. Exit code 1 and `out/review_report.md`. Run it on the files `build.py` just wrote and it reports a match (exit 0). It compares the columns the export has and lists the ones it could not check; an export that is not from the platform, or from another plan, is called out. Exit code 2 = a file could not be read (plan, export, or output folder).
-Tests: `.venv/bin/python -m pytest -q` (63 tests; the Google Ads API is mocked, no test touches the network). Python 3.9+, PyYAML, and `requests` for the live commands.
+Tests: `.venv/bin/python -m pytest -q` (66 tests; the Google Ads API is mocked, no test touches the network). Python 3.9+, PyYAML, and `requests` for the live commands.
 
 ## Live on Google Ads (API, test account)
 
@@ -55,7 +55,11 @@ cp .env.example .env.local          # fill in the Google Ads credentials (see th
 - It only writes to a Google Ads **test account** (they serve no ads and spend nothing) and refuses any other, or an account whose currency differs from the plan's. Production launches go through Editor with the CSV, where a person clicks Post.
 - Performance Max is skipped with the reason: the API needs image and logo assets, which the plan does not carry yet. It stays on the Editor file. That is why the live demo uses `plans/demo_test_account.yaml`: the Search campaigns of the month-1 plan with landing pages that load.
 - `review --google-live` reads campaigns, budgets (and whether they are shared), status, bidding, target CPA, UTMs (final URL suffix), locations, campaign negatives, ad groups, max CPCs, keywords and negatives, ads and their URLs, and runs the same comparison as the CSV review. Add `--meta export.csv` for Meta. Without `.env.local` it says which variables are missing; the CSV review works as before.
-- `tools/set_budget.py CAMPAIGN 600` changes a budget in the test account (for the demo); `--restore PLAN` puts the plan's value back.
+- `tools/set_budget.py CAMPAIGN 600` changes a budget in the test account (for the demo); `--restore PLAN` puts the plan's value back. `tools/reset_test_account.py PLAN` removes the plan's campaigns from the test account so the demo starts empty.
+
+**Live demo, ~5 minutes:** `./demo.sh` runs, with a pause before each step: plan → a refused plan → files → `validate_only` on the month-1 plan (Google rejects the placeholder landing pages) → `validate_only` on the demo plan → push → live review, 0 differences → a budget changed by API, as someone would in week 3 → the review catches it → budget restored, 0 differences. `NO_PAUSE=1 ./demo.sh` runs it straight through. What to say at each step: [docs/demo-script.md](docs/demo-script.md).
+
+**Next steps (not built):** Performance Max by API (image and logo assets in the plan, text assets created in a step before the asset group); the Meta Marketing API with `validate_only` once a developer account is verified; a landing-page check (HTTP 200) inside `build.py` itself, so the 404s are caught before Google sees them.
 - Nothing prints credentials or account ids: API errors pass through a redaction step.
 
 ## Automated: CI and a daily review
@@ -127,7 +131,9 @@ How I kept the AI honest on this assessment:
 ```
 build.py                 the tool: validation, files, push, review (standard library + PyYAML)
 google_ads.py            Google Ads API over REST (v26): plan rows -> operations, account -> rows
-tools/set_budget.py      demo helper: change or restore a budget in the test account
+tools/                   demo helpers: change or restore a budget, reset the test account (test accounts only)
+demo.sh                  the live demo, step by step
+docs/demo-script.md      what to say at each step of the demo
 plans/demo_test_account.yaml  Search campaigns of month 1 with working landing pages, for the live demo
 .env.example             the credentials the live commands read (copy to .env.local, git-ignored)
 plans/us_month1.yaml     month-1 plan (draft of the Task 1 structure)

@@ -55,6 +55,16 @@ class FakeAccount:
         ops = self._real_ids(ops)
         for o in ops:
             (kind, body), = o.items()
+            if "remove" in body:
+                if kind == "campaignOperation":
+                    self.campaigns.pop(body["remove"])
+                    self.groups = {k: g for k, g in self.groups.items() if g["campaign"] != body["remove"]}
+                    self.ccrit = [x for x in self.ccrit if x["campaign"] != body["remove"]]
+                    self.agcrit = [x for x in self.agcrit if x["adGroup"] in self.groups]
+                    self.ads = [x for x in self.ads if x["adGroup"] in self.groups]
+                else:
+                    self.budgets.pop(body["remove"])
+                continue
             if "update" in body:
                 self.budgets[body["update"]["resourceName"]]["amountMicros"] = body["update"]["amountMicros"]
                 continue
@@ -306,3 +316,43 @@ def test_expired_refresh_token_is_explained():
             return Resp(400, {"error": "invalid_grant"}) if "oauth2" in url else FakeAccount.post(self, url, **k)
     with pytest.raises(ga.ApiError, match="refresh token may have expired"):
         client(Expired()).search("SELECT customer.id FROM customer")
+
+
+# --- demo helpers ------------------------------------------------------------------------------
+def _tool(name):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, "tools", name + ".py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_set_budget_and_restore(monkeypatch, capsys):
+    acct = FakeAccount()
+    run_push(acct, False)
+    monkeypatch.setattr(build, "google_client", lambda env: (client(acct), None))
+    sb = _tool("set_budget")
+    assert sb.main(["Search_Brand_US", "600"]) == 0 and len(live_review(acct)) == 1
+    assert sb.main(["Search_Brand_US", "--restore", DEMO]) == 0 and live_review(acct) == []
+    assert sb.main(["Nope_US", "600"]) == 2
+
+
+def test_helpers_refuse_a_non_test_account(monkeypatch):
+    acct = FakeAccount(test=False)
+    monkeypatch.setattr(build, "google_client", lambda env: (client(acct), None))
+    assert _tool("set_budget").main(["Search_Brand_US", "600"]) == 2
+    assert _tool("reset_test_account").main([DEMO]) == 2
+    assert acct.writes() == []
+
+
+def test_reset_removes_only_the_plans_campaigns(monkeypatch):
+    acct = FakeAccount()
+    run_push(acct, False)
+    acct.mutate([{"campaignBudgetOperation": {"create": {"resourceName": "b/-1", "amountMicros": "1"}}},
+                 {"campaignOperation": {"create": {"resourceName": "c/-2", "name": "Someone_Elses_US",
+                                                   "campaignBudget": "b/-1", "manualCpc": {}}}}], False)
+    monkeypatch.setattr(build, "google_client", lambda env: (client(acct), None))
+    assert _tool("reset_test_account").main([DEMO]) == 0
+    assert [c["name"] for c in acct.campaigns.values()] == ["Someone_Elses_US"]
+    code, out = run_push(acct, False)
+    assert code == 0 and out.count("CREATED") == 3
