@@ -71,6 +71,13 @@ class Client:
                 "client_id": self.cfg["GOOGLE_ADS_CLIENT_ID"], "client_secret": self.cfg["GOOGLE_ADS_CLIENT_SECRET"],
                 "refresh_token": self.cfg["GOOGLE_ADS_REFRESH_TOKEN"], "grant_type": "refresh_token"}, timeout=30)
             if r.status_code != 200:
+                try:
+                    kind = r.json().get("error", "")
+                except (ValueError, AttributeError):
+                    kind = ""
+                if kind == "invalid_client" or r.status_code == 401:
+                    raise ApiError("Google sign-in failed (%s): the OAuth client id or secret is wrong. Check "
+                                   "GOOGLE_ADS_CLIENT_ID and GOOGLE_ADS_CLIENT_SECRET" % r.status_code)
                 raise ApiError("Google sign-in failed (%s). The refresh token may have expired (test apps: 7 days); "
                                "create a new one and update .env.local" % r.status_code)
             self._token = r.json()["access_token"]
@@ -322,9 +329,11 @@ def _title(x):
 
 
 def live_rows(client):
-    """Read the account and return (rows, columns) in the shape build.review compares."""
+    """Read the account and return (rows, columns) in the shape build.review compares.
+    The first row carries the account currency ("account currency")."""
     res = {k: client.search(q) for k, q in LIVE_QUERIES.items()}
-    rows = []
+    cur = client.search("SELECT customer.currency_code FROM customer LIMIT 1")
+    rows = [{"account currency": (cur[0].get("customer", {}).get("currencyCode", "") if cur else "")}]
     for r in res["campaign"]:
         c, b = r.get("campaign", {}), r.get("campaignBudget", {})
         ts = c.get("targetImpressionShare") or {}

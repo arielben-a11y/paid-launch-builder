@@ -872,6 +872,11 @@ def review(m, google_path=None, meta_path=None, google_live=None):
         if label == "Google" and google_live is not None:
             live, cols = google_live
             path = "the live Google Ads account"
+            acur = next((r["account currency"] for r in live if r.get("account currency")), "")
+            if acur and acur != m["currency"]:
+                diffs.append("Google account is in %s but the plan is in %s: no budget can match"
+                             % (acur, m["currency"]))
+            live = [r for r in live if "account currency" not in r]
             for r in live:
                 if r.get("shared budget") == "Yes":
                     diffs.append("Google campaign %s uses a SHARED budget: the plan gives every campaign its own"
@@ -1050,6 +1055,9 @@ def push(m, client, validate_only, say=print):
         say("\n%d accepted, %d rejected, %d skipped. Nothing was created."
             % (sum(r[1] == "ACCEPTED" for r in results), len(rejected),
                sum(r[1] in ("SKIPPED", "EXISTS") for r in results)))
+    elif not any(r[1] == "CREATED" for r in results):
+        say("\nNothing new to create: every campaign is already in the account or skipped. "
+            "Check it against the plan: python build.py review PLAN --google-live")
     else:
         say("\nDone. Everything is paused. Check it against the plan: python build.py review PLAN --google-live")
     return 1 if failed else 0

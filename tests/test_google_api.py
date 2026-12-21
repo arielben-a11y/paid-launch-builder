@@ -103,6 +103,7 @@ class FakeAccount:
 
     def search(self, q):
         if "FROM customer" in q:
+            self.currency_reads = getattr(self, "currency_reads", 0) + 1
             return [{"customer": {"testAccount": self.test, "currencyCode": self.currency}}]
         if "FROM campaign_criterion" in q:
             out = []
@@ -356,3 +357,33 @@ def test_reset_removes_only_the_plans_campaigns(monkeypatch):
     assert [c["name"] for c in acct.campaigns.values()] == ["Someone_Elses_US"]
     code, out = run_push(acct, False)
     assert code == 0 and out.count("CREATED") == 3
+
+
+def test_live_review_flags_an_account_in_another_currency():
+    acct = FakeAccount()
+    run_push(acct, False)
+    acct.currency = "GBP"
+    assert any("account is in GBP" in d for d in live_review(acct))
+
+
+def test_wrong_oauth_client_is_not_blamed_on_the_refresh_token():
+    class BadClient(FakeAccount):
+        def post(self, url, **k):
+            return Resp(401, {"error": "invalid_client"}) if "oauth2" in url else FakeAccount.post(self, url, **k)
+    with pytest.raises(ga.ApiError, match="client id or secret"):
+        client(BadClient()).search("SELECT customer.id FROM customer")
+
+
+def test_second_push_says_nothing_was_created():
+    acct = FakeAccount()
+    run_push(acct, False)
+    code, out = run_push(acct, False)
+    assert code == 0 and "Nothing new to create" in out and "Done." not in out
+
+
+def test_set_budget_rejects_zero_and_negative(monkeypatch):
+    acct = FakeAccount()
+    monkeypatch.setattr(build, "google_client", lambda env: (client(acct), None))
+    sb = _tool("set_budget")
+    assert sb.main(["Search_Brand_US", "0"]) == 2 and sb.main(["Search_Brand_US", "-5"]) == 2
+    assert acct.calls == []

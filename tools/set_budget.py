@@ -25,6 +25,9 @@ def main(argv=None):
     if (a.daily is None) == (a.restore is None):
         print("ERROR: give a daily budget or --restore PLAN")
         return 2
+    if a.daily is not None and not (a.daily > 0 and a.daily < 1e9):
+        print("ERROR: the daily budget must be a positive number, got %s" % a.daily)
+        return 2
     if a.restore:
         data, problem = build.load(a.restore)
         if problem:

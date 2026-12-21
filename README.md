@@ -37,7 +37,7 @@ After uploading, export the account (Google Ads Editor: Account > Export, CSV; M
 ```
 
 It finds the 5 planted mistakes (6 differences): a UK campaign nobody planned (the campaign and its location), a budget typed wrong, a keyword lost in the upload, UTMs dropped from one ad, an ad targeting the UK. Exit code 1 and `out/review_report.md`. Run it on the files `build.py` just wrote and it reports a match (exit 0). It compares the columns the export has and lists the ones it could not check; an export that is not from the platform, or from another plan, is called out. Exit code 2 = a file could not be read (plan, export, or output folder).
-Tests: `.venv/bin/python -m pytest -q` (66 tests; the Google Ads API is mocked, no test touches the network). Python 3.9+, PyYAML, and `requests` for the live commands.
+Tests: `.venv/bin/python -m pytest -q` (70 tests; the Google Ads API is mocked, no test touches the network). Python 3.9+, PyYAML, and `requests` for the live commands.
 
 ## Live on Google Ads (API, test account)
 
