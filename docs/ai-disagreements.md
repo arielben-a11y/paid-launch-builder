@@ -3,6 +3,26 @@
 Logged when it happened (20 and 21 Dec 2026), in my working notes in Spanish; this is the English summary.
 Each row: what the AI proposed, what I decided, and the number or reason behind it.
 
+## How the AI was set up
+
+I didn't work with one chat. Every draft went through agents I had already built and tuned during Tasks 1 and 2, each with a fixed role:
+
+| Agent | Role | Where |
+|---|---|---|
+| atlas-challenger | Senior B2B SaaS media buyer playing devil's advocate: attacks every structure, budget, winner rule and scaling decision, asks which number backs it | `.claude/agents/atlas-challenger.md` |
+| atlas-panel | The hiring team scoring each draft against the brief (Head of Brand, technical founder, skeptical media buyer) | `.claude/agents/atlas-panel.md` |
+| atlas-qa-build | Clones the build clean, runs it from the README only and tries to break it | `.claude/agents/atlas-qa-build.md` |
+| Analyst + reviewer | My own account-analysis method: one agent builds the analysis, a second one recomputes and challenges every number (source, comparable period, sample size, what would refute it) | Run on Task 3 |
+| Blind analyst | Analysed the Excel without seeing my notes, to compare against my own read | Run on day 1 |
+
+The planning model drafts; the agents run on a cheaper model, and the review agents only read. Every number that reaches a deliverable is recomputed from the Excel (`checks/task3_checks.py` for Task 3).
+
+**Why Task 3 has fewer rows than Task 1:** the agents already carry the rules I set in Tasks 1 and 2 (one signal per campaign, PostHog over platform numbers, no estimated data). So most corrections in Task 3 happened between agents and the draft before it reached me. This table only logs the decisions where I overruled the AI. The agents also caught mistakes of mine: the second-chance clause of my USD 860 rule (click-to-trial 1.1%+ with under 3 trials) could never trigger, so I removed it.
+
+**Privacy:** the full chat history is shared with Search Atlas. The working sessions hold no personal data and no client names, and I checked this repo for both before publishing it.
+
+## The disagreements
+
 | # | AI proposed | I decided | Why |
 |---|---|---|---|
 | 1 | Meta in 3 campaigns (Advantage+ 40K, creative testing 22K, retargeting 3K) | One campaign, broad targeting, the work goes into creative; month-1 priority is fixing CAPI | Split 3 ways, no campaign exits learning (39, 17 and 7.5 trials/week); together they make 57 to 68. With Andromeda the creative does the targeting |
