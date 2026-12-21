@@ -3,9 +3,9 @@
 # DRAFT: this file follows the Task 1 structure as of 20 Dec 2026 (Meta in one campaign, Google 60K split in
 # four campaigns with their own budgets). It is replaced by the final Task 1 version when it is closed.
 #
-# This is the LAUNCH-STATE plan: it assumes the Day-0 tracking fix has passed (tracking.events below).
-# Today the Meta trial event is NOT verified (it broke with signup flow v3 on 22/09). Set
-# tracking.events.meta_trial.verified to false and run the tool to see the launch get blocked.
+# Tracking state as of today: the Meta trial event is broken (it stopped firing on signup flow v3, 22/09) and
+# gets fixed during the month. The plan still launches: Meta runs with no cost cap, is judged on PostHog trials by
+# utm_content until the fix, and the summary and checklist flag it. Google's event matches PostHog (0.97).
 
 account:
   name: B2B SaaS paid account, US, month 1
@@ -32,16 +32,16 @@ tracking:
       platform: meta
       event: START_TRIAL
       markets: [US]
-      verified: true
-      verified_on: 2026-12-30
-      evidence: Test trial on signup v3 seen in Events Manager (pixel + CAPI, deduplicated) and in PostHog
+      verified: false                       # broken since signup v3 (Meta reports ~half of PostHog's trials)
+      fix_by: 2027-01-14                    # pixel + CAPI on the new signup pages, deduplicated
+      measure_with: PostHog trials with utm_source=facebook, per ad via utm_content
     google_trial:
       platform: google
       event: Trial signup
       markets: [US]
       verified: true
-      verified_on: 2026-12-30
-      evidence: Test trial seen in Google Ads conversions and in PostHog (google reported vs PostHog correlate 0.97)
+      verified_on: 2026-10-11
+      evidence: Google-reported trials track PostHog's google source week by week (correlation 0.97), also after signup v3
 
 meta:
   budget: 60000

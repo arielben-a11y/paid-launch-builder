@@ -271,7 +271,7 @@ def validate(data):
             lang = camp.get("language", "en")
             if not isinstance(lang, str) or not re.match(r"^[a-z]{2}$", lang):
                 c.err(w, "language must be a 2-letter code like en, de, es (got %r)" % (lang,))
-            check_event(c, camp, w, ch, market, events, funnel_change, launch)
+            model["at_risk"] = check_event(c, camp, w, ch, market, events, funnel_change, launch)
             if ch == "meta":
                 validate_meta(c, camp, w, check_name, lo, hi)
             else:
@@ -330,39 +330,55 @@ def validate(data):
 
 
 def check_event(c, camp, w, ch, market, events, funnel_change, launch):
-    """A conversion campaign must optimise for an event that was verified after the last funnel change."""
+    """Check the event a conversion campaign optimises for. Returns None if it is trustworthy, or the reason it is not.
+
+    An unverified event does NOT block the launch: the account keeps bringing real trials while tracking is fixed
+    during the month. It is allowed only with the guardrails below, and it is flagged in the summary and checklist.
+    """
     key = camp.get("conversion_event")
     if not isinstance(key, str) or not key.strip():
         c.err(w, "missing 'conversion_event': conversion campaigns must name the event they optimise for")
-        return
+        return None
     ev = events.get(key)
     if ev is None:
         c.err(w, "conversion_event %r is not defined under tracking.events" % (key,))
-        return
+        return None
     if ev.get("platform") != ch:
         c.err(w, "conversion_event %r belongs to %s, not %s" % (key, ev.get("platform"), ch))
-    if ev.get("verified") is not True:
-        c.err(w, "conversion event %r is not verified. Do not launch: the platform would optimise blind. In the old "
-                 "account the Meta trial event stopped firing on signup flow v3 (22/09) and Meta reported half the "
-                 "real trials. Fire a test trial, confirm it in the platform AND in your analytics, then set "
-                 "verified: true, verified_on and evidence." % key)
-        return
+    risk = None
     on = as_date(ev.get("verified_on"))
-    if on is None:
-        c.err(w, "conversion event %r: verified_on must be the date of the check, like 2026-12-30" % key)
-    else:
-        if funnel_change and on < funnel_change:
-            c.err(w, "conversion event %r was verified on %s, before the last funnel change on %s: verify it again"
-                  % (key, on, funnel_change))
-        if launch and on > launch:
-            c.err(w, "conversion event %r: verified_on %s is after the launch date %s" % (key, on, launch))
-    if not ev.get("evidence"):
-        c.err(w, "conversion event %r: add 'evidence' (how it was checked, e.g. test trial seen in platform + analytics)" % key)
     mk = ev.get("markets")
-    if mk is not None and (not isinstance(mk, list) or market not in mk):
-        c.err(w, "conversion event %r was verified for %s only, not for %s. A new market needs its own check: "
-                 "the old UK campaign spent USD 15K on 4,944 clicks with 0 conversions recorded"
-              % (key, "/".join(str(x) for x in mk) if isinstance(mk, list) else mk, market))
+    if ev.get("verified") is not True:
+        risk = "event %r is not verified" % key
+    elif on is None:
+        c.err(w, "conversion event %r: verified_on must be the date of the check, like 2026-12-30" % key)
+    elif funnel_change and on < funnel_change:
+        risk = "event %r was verified on %s, before the funnel change on %s" % (key, on, funnel_change)
+    elif launch and on > launch:
+        c.err(w, "conversion event %r: verified_on %s is after the launch date %s" % (key, on, launch))
+    elif not ev.get("evidence"):
+        c.err(w, "conversion event %r: add 'evidence' (how it was checked, e.g. test trial seen in platform + analytics)" % key)
+    if risk is None and mk is not None and (not isinstance(mk, list) or market not in mk):
+        risk = "event %r was verified for %s only, not for %s" % (
+            key, "/".join(str(x) for x in mk) if isinstance(mk, list) else mk, market)
+    if risk is None:
+        return None
+    # Launching on an untrusted event: allowed, with guardrails.
+    fix_by = as_date(ev.get("fix_by"))
+    if fix_by is None:
+        c.err(w, "%s: add tracking.events.%s.fix_by (the date tracking will be fixed, like 2027-01-14)" % (risk, key))
+    elif launch and fix_by < launch:
+        c.err(w, "%s: fix_by %s is before the launch date %s, so it should be verified already" % (risk, fix_by, launch))
+    if not ev.get("measure_with"):
+        c.err(w, "%s: add tracking.events.%s.measure_with (how trials are counted until the fix, e.g. PostHog by "
+                 "utm_content). In the old account Meta reported half the real trials after signup v3" % (risk, key))
+    if camp.get("bid_strategy") == "cost_cap" or camp.get("target_cpa") is not None:
+        c.err(w, "%s: no cost cap or target CPA on an untrusted event. The platform would hit its target on the "
+                 "trials it can see and cut delivery on the ones it misses. Use highest_volume / maximize_conversions "
+                 "until the event is verified" % risk)
+    c.warn(w, "LAUNCHES WITH MEASUREMENT AT RISK: %s. Fix by %s; until then judge it with: %s"
+           % (risk, ev.get("fix_by"), ev.get("measure_with")))
+    return risk
 
 
 def check_url(c, url, where):
@@ -660,13 +676,18 @@ def summary(m, warnings):
     out = ["# Launch summary: %s" % m["name"], "",
            "Launch date %s. Monthly budget %s %s. CPA target %s to %s." % (m["launch"], cur, fmt(m["total"]), fmt(lo), fmt(hi)),
            "Every campaign is created **paused**. A person reviews this page and the checklist, then turns them on.", "",
-           "| Channel | Campaign | Market | Monthly | Daily | Expected CPA | Expected trials | Why |",
-           "|---|---|---|---|---|---|---|---|"]
+           "| Channel | Campaign | Market | Monthly | Daily | Expected CPA | Expected trials | Measurement | Why |",
+           "|---|---|---|---|---|---|---|---|---|"]
     for cm in m["campaigns"]:
         b, e = cm["budget"], cm.get("expected_cpa")
-        out.append("| %s | %s | %s | %s | %s | %s | %s | %s |" % (
+        meas = "OK"
+        if cm.get("at_risk"):
+            ev = m["events"][cm["raw"]["conversion_event"]]
+            meas = "**AT RISK** until %s: judge with %s" % (ev.get("fix_by"), ev.get("measure_with"))
+        out.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
             cm["channel"], cm["name"], cm["market"], fmt(b), fmt(daily(m, b)), fmt(e) if e else "-",
-            fmt(b / e) if e and b else "0", str(cm["raw"].get("reason", "")).replace("|", "/").strip()))
+            fmt(b / e) if e and b else "0", str(meas).replace("|", "/"),
+            str(cm["raw"].get("reason", "")).replace("|", "/").strip()))
     grand = sum(m["channel_totals"].values())
     split = ", ".join("%s %s (%.0f%%)" % (ch, fmt(v), 100.0 * v / grand) for ch, v in m["channel_totals"].items())
     out += ["", "Split: %s. Total %s %s." % (split, cur, fmt(grand)),
@@ -678,16 +699,29 @@ def summary(m, warnings):
 
 def checklist(m):
     out = ["# Launch checklist: %s" % m["name"], "", "Tick every line before turning anything on.", "",
-           "## 1. Measurement (blocks launch)", ""]
+           "## 1. Measurement", ""]
+    risky = {}
+    for cm in m["campaigns"]:
+        if cm.get("at_risk"):
+            risky.setdefault(cm["raw"]["conversion_event"], []).append(cm["name"])
     for key, ev in m["events"].items():
-        out.append("- [ ] `%s` (%s event `%s`) fires on the live signup flow today; verified %s: %s" % (
-            key, ev["platform"], ev["event"], ev.get("verified_on"), str(ev.get("evidence", "")).strip()))
+        if key in risky:
+            out += ["- [ ] `%s` is NOT trusted (%s): fix it by %s. Campaigns on it: %s" % (
+                        key, ev["event"], ev.get("fix_by"), ", ".join(risky[key])),
+                    "  - [ ] Until then judge those campaigns with: %s (not with the platform's numbers)" % ev.get("measure_with"),
+                    "  - [ ] No cost cap, no target CPA and no big budget jumps on them until it is fixed",
+                    "  - [ ] After the fix: platform vs analytics within 15% for 7 days, then set verified: true, "
+                    "verified_on and evidence in the plan and re-run the build"]
+        else:
+            out.append("- [ ] `%s` (%s event `%s`) fires on the live signup flow today; verified %s: %s" % (
+                key, ev["platform"], ev["event"], ev.get("verified_on"), str(ev.get("evidence", "")).strip()))
     out += ["- [ ] One test click per channel reaches analytics with utm_source, utm_campaign and utm_content",
-            "- [ ] Platform trials vs analytics trials checked daily for the first 7 days (gap over 15% = stop and fix)",
+            "- [ ] Verified events: platform trials vs analytics checked daily for the first 7 days (gap over 15% = stop and fix)",
             "", "## 2. Upload", "",
             "- [ ] Google Ads Editor: Account > Import > From file > `google_ads_editor.csv`, review, Post",
             "- [ ] Meta Ads Manager: Import & export > Import ads in bulk > `meta_bulk_import.csv`, upload the creatives",
-            "- [ ] Every campaign shows as paused and with its own daily budget (no shared budget)", ""]
+            "- [ ] Every campaign shows as paused and with its own daily budget (no shared budget)",
+            "- [ ] Export what the platforms now hold and run the reviewer against the plan (see README): 0 differences", ""]
     extra = []
     for cm in m["campaigns"]:
         for item in cm["raw"].get("checklist") or []:
@@ -716,8 +750,182 @@ def load(path):
         return None, "%s is not valid YAML%s: %s" % (path, where, getattr(e, "problem", None) or e)
 
 
+# ----------------------------------------------------------------------------------------------
+# Review: what the platforms hold vs the plan
+# ----------------------------------------------------------------------------------------------
+# Input: the account as exported after the upload (Google Ads Editor: Account > Export > whole account as CSV;
+# Meta Ads Manager: Export > CSV). The same comparison works on data pulled by API or MCP later: only the reader
+# changes. Header names are compared case- and space-insensitively, like Google Ads Editor does on import.
+
+def norm_key(k):
+    return re.sub(r"\s+", " ", str(k or "")).strip().lower()
+
+
+def read_table(path):
+    """Read a platform export: UTF-8 or UTF-16 (Editor's default), comma, tab or semicolon separated."""
+    with open(path, "rb") as f:
+        raw = f.read()
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        text = raw.decode("utf-16")
+    else:
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            raise ValueError("%s is not a UTF-8 or UTF-16 text export (export as CSV, not XLSX)" % path)
+    lines = text.splitlines()
+    if not lines or not lines[0].strip():
+        raise ValueError("%s is empty" % path)
+    first = lines[0]
+    delim = max(",\t;", key=first.count)
+    rows = list(csv.DictReader(lines, delimiter=delim))
+    return [{norm_key(k): (v or "").strip() for k, v in r.items() if k is not None} for r in rows], \
+        {norm_key(k) for k in rows[0].keys() if k is not None} if rows else set()
+
+
+def same(a, b):
+    a, b = str(a or "").strip(), str(b or "").strip()
+    try:
+        fa, fb = float(a.replace(",", "").rstrip("%")), float(b.replace(",", "").rstrip("%"))
+        return abs(fa - fb) <= max(0.01, 0.005 * abs(fb))
+    except ValueError:
+        return a.lower() == b.lower()
+
+
+def google_entities(rows):
+    e = {"campaign": {}, "ad group": {}, "keyword": set(), "location": set(), "ad": set(), "asset group": set()}
+    for r in rows:
+        camp, ag, kw = r.get("campaign", ""), r.get("ad group", ""), r.get("keyword", "")
+        if not camp:
+            continue
+        if r.get("budget"):
+            e["campaign"].setdefault(camp, r)
+        if r.get("location"):
+            e["location"].add((camp, r["location"].lower()))
+        if kw:
+            e["keyword"].add((camp, ag, kw.lower(), r.get("criterion type", "").lower()))
+        elif r.get("asset group"):
+            e["asset group"].add((camp, r["asset group"], r.get("final url", "")))
+        elif ag and r.get("headline 1"):
+            e["ad"].add((camp, ag, r.get("final url", ""), r.get("headline 1", "")))
+        elif ag:
+            e["ad group"].setdefault((camp, ag), r)
+    return e
+
+
+def meta_entities(rows):
+    e = {"campaign": {}, "ad set": {}, "ad": {}}
+    for r in rows:
+        camp = r.get("campaign name", "")
+        if not camp:
+            continue
+        e["campaign"].setdefault(camp, r)
+        if r.get("ad set name"):
+            e["ad set"].setdefault((camp, r["ad set name"]), r)
+        if r.get("ad name"):
+            e["ad"][(camp, r.get("ad set name", ""), r["ad name"])] = r
+    return e
+
+
+GOOGLE_FIELDS = {"campaign": ["campaign status", "budget", "bid strategy type", "target cpa", "final url suffix"],
+                 "ad group": ["ad group status", "max cpc"]}
+META_FIELDS = {"campaign": ["campaign status", "campaign daily budget", "campaign bid strategy"],
+               "ad set": ["optimization goal", "custom event type", "countries", "excluded custom audiences"],
+               "ad": ["link", "url tags", "title", "countries", "custom event type", "ad status"]}
+
+
+def show(key):
+    return " > ".join(str(k) for k in key if k) if isinstance(key, tuple) else str(key)
+
+
+def compare(label, plan_e, live_e, fields, cols, diffs, unchecked):
+    for kind in plan_e:
+        p, l = plan_e[kind], live_e[kind]
+        if isinstance(p, dict):
+            for key in sorted(set(p) - set(l), key=str):
+                diffs.append("%s %s MISSING on the platform: %s" % (label, kind, show(key)))
+            for key in sorted(set(l) - set(p), key=str):
+                diffs.append("%s %s NOT IN THE PLAN: %s" % (label, kind, show(key)))
+            for key in sorted(set(p) & set(l), key=str):
+                for f in fields.get(kind, []):
+                    if f not in cols:
+                        unchecked.add("%s %s" % (label, f))
+                    elif not same(l[key].get(f), p[key].get(f)):
+                        diffs.append("%s %s %s: %s is %r, plan says %r" % (label, kind, show(key), f, l[key].get(f), p[key].get(f)))
+        else:
+            for key in sorted(p - l, key=str):
+                diffs.append("%s %s MISSING on the platform: %s" % (label, kind, show(key)))
+            for key in sorted(l - p, key=str):
+                diffs.append("%s %s NOT IN THE PLAN: %s" % (label, kind, show(key)))
+
+
+def review(m, google_path=None, meta_path=None):
+    """Return (differences, unchecked columns, notes)."""
+    diffs, unchecked, notes = [], set(), []
+    for label, path, rows_fn, ent_fn, fields in (
+            ("Google", google_path, google_rows, google_entities, GOOGLE_FIELDS),
+            ("Meta", meta_path, meta_rows, meta_entities, META_FIELDS)):
+        planned = [{norm_key(k): str(v) for k, v in r.items()} for r in rows_fn(m)]
+        if not path:
+            if planned:
+                notes.append("%s: no export given, not reviewed" % label)
+            continue
+        live, cols = read_table(path)
+        plan_e, live_e = ent_fn(planned), ent_fn(live)
+        compare(label, plan_e, live_e, fields, cols, diffs, unchecked)
+        n = sum(len(v) for v in plan_e.values())
+        notes.append("%s: %d planned items compared against %d export rows" % (label, n, len(live)))
+    return diffs, sorted(unchecked), notes
+
+
+def review_main(argv):
+    ap = argparse.ArgumentParser(prog="build.py review",
+                                 description="Compare what the platforms hold (exports) against the plan")
+    ap.add_argument("plan", help="path to the plan YAML")
+    ap.add_argument("--google", help="Google Ads Editor export (CSV, UTF-8 or UTF-16)")
+    ap.add_argument("--meta", help="Meta Ads Manager export (CSV)")
+    ap.add_argument("--out", default="out", help="folder for review_report.md (default: out)")
+    args = ap.parse_args(argv)
+    if not args.google and not args.meta:
+        print("ERROR: give at least one export: --google file.csv and/or --meta file.csv")
+        return 2
+    data, problem = load(args.plan)
+    if problem:
+        print("ERROR: " + problem)
+        return 2
+    chk, m = validate(data)
+    if chk.errors:
+        print("ERROR: the plan itself has %d problem(s); run: python build.py %s" % (len(chk.errors), args.plan))
+        return 2
+    try:
+        diffs, unchecked, notes = review(m, args.google, args.meta)
+    except (OSError, ValueError, csv.Error) as e:
+        print("ERROR: could not read the export: %s" % (getattr(e, "strerror", None) or e))
+        return 2
+    lines = ["# Platform review: %s" % m["name"], ""] + ["- " + n for n in notes] + [""]
+    if diffs:
+        lines += ["## %d difference(s) between the platforms and the plan" % len(diffs), ""] + ["- " + d for d in diffs]
+    else:
+        lines += ["## The platforms match the plan"]
+    if unchecked:
+        lines += ["", "Not in the export, so not checked: " + ", ".join(unchecked)]
+    report = "\n".join(lines) + "\n"
+    print(report)
+    try:
+        os.makedirs(args.out, exist_ok=True)
+        with open(os.path.join(args.out, "review_report.md"), "w", encoding="utf-8") as f:
+            f.write(report)
+    except OSError as e:
+        print("ERROR: could not write to %s: %s" % (args.out, e.strerror or e))
+        return 2
+    return 1 if diffs else 0
+
+
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Plan (YAML) -> Google Ads Editor CSV + Meta bulk import CSV + summary + checklist")
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["review"]:
+        return review_main(argv[1:])
+    ap = argparse.ArgumentParser(description="Plan (YAML) -> Google Ads Editor CSV + Meta bulk import CSV + summary + "
+                                             "checklist. After uploading: python build.py review PLAN --google X --meta Y")
     ap.add_argument("plan", help="path to the plan YAML")
     ap.add_argument("--out", default="out", help="output folder (default: out)")
     ap.add_argument("--check", action="store_true", help="validate only, write nothing")

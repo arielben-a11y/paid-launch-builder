@@ -157,23 +157,45 @@ def test_blended_cpa_above_target():
     assert "expected blended CPA" in errors(d)
 
 
-def test_unverified_event_blocks_launch():
+def warnings(data):
+    chk, _ = build.validate(data)
+    return "\n".join(chk.warnings)
+
+
+def test_unverified_event_launches_with_a_flag():
+    d = plan()  # the Meta trial event is broken today: the plan still builds
+    assert d["tracking"]["events"]["meta_trial"]["verified"] is False
+    assert errors(d) == ""
+    assert "MEASUREMENT AT RISK" in warnings(d)
+
+
+def test_unverified_event_needs_fix_date_and_fallback():
     d = plan()
-    d["tracking"]["events"]["meta_trial"]["verified"] = False
+    ev = d["tracking"]["events"]["meta_trial"]
+    del ev["fix_by"], ev["measure_with"]
     e = errors(d)
-    assert "is not verified" in e and "signup flow v3" in e
+    assert "add tracking.events.meta_trial.fix_by" in e and "measure_with" in e
+
+
+def test_no_cost_cap_on_unverified_event():
+    d = plan()
+    c = camp(d, "Prospecting_AdvantagePlus_US")
+    c["bid_strategy"], c["cost_cap"] = "cost_cap", 260
+    assert "no cost cap or target CPA on an untrusted event" in errors(d)
 
 
 def test_event_verified_before_funnel_change():
     d = plan()
-    d["tracking"]["events"]["meta_trial"]["verified_on"] = "2026-09-01"
-    assert "before the last funnel change" in errors(d)
+    d["tracking"]["events"]["google_trial"]["verified_on"] = "2026-09-01"
+    e = errors(d)
+    assert "before the funnel change" in e
+    assert "no cost cap or target CPA on an untrusted event" in e  # PMax has a target CPA on it
 
 
 def test_event_verified_for_another_market():
     d = plan("uk_test_month2.yaml")
     d["tracking"]["events"]["google_trial_uk"]["markets"] = ["US"]
-    assert "verified for US only, not for GB" in errors(d)
+    assert "verified for US only, not for GB" in errors(d)  # flagged, and the plan has no fix_by for it
 
 
 def test_brand_term_in_nonbrand_keyword():
@@ -240,3 +262,47 @@ def test_any_field_with_junk_never_raises(junk):
         if not chk.errors:  # and if it passes, files must build
             build.google_rows(m)
             build.meta_rows(m)
+
+
+# --- review: platforms vs plan ---------------------------------------------------------------
+def test_review_round_trip_matches(tmp_path):
+    p = os.path.join(PLANS, "us_month1.yaml")
+    assert build.main([p, "--out", str(tmp_path)]) == 0
+    assert build.main(["review", p, "--google", str(tmp_path / "google_ads_editor.csv"),
+                       "--meta", str(tmp_path / "meta_bulk_import.csv"), "--out", str(tmp_path)]) == 0
+    assert "match the plan" in (tmp_path / "review_report.md").read_text()
+
+
+def test_review_finds_the_drift_in_the_examples(tmp_path):
+    ex = os.path.join(ROOT, "examples")
+    rc = build.main(["review", os.path.join(PLANS, "us_month1.yaml"),
+                     "--google", os.path.join(ex, "google_export_after_upload.csv"),
+                     "--meta", os.path.join(ex, "meta_export_after_upload.csv"), "--out", str(tmp_path)])
+    report = (tmp_path / "review_report.md").read_text()
+    assert rc == 1
+    for bit in ("NOT IN THE PLAN: Search_NonBrand_GB", "budget is '580.65'", "MISSING on the platform: Search_NonBrand_US",
+                "Carousel_Case_Study: url tags", "countries is 'US, GB'"):
+        assert bit in report
+
+
+def test_review_reads_editor_utf16_tab_export(tmp_path):
+    p = os.path.join(PLANS, "us_month1.yaml")
+    build.main([p, "--out", str(tmp_path)])
+    rows = list(csv.reader(open(tmp_path / "google_ads_editor.csv", encoding="utf-8")))
+    utf16 = tmp_path / "editor_export.csv"
+    with open(utf16, "w", encoding="utf-16", newline="") as f:
+        csv.writer(f, delimiter="\t").writerows([[h.upper() for h in rows[0]]] + rows[1:])
+    assert build.main(["review", p, "--google", str(utf16), "--out", str(tmp_path)]) == 0
+
+
+def test_review_bad_inputs_exit_cleanly(tmp_path, capsys):
+    p = os.path.join(PLANS, "us_month1.yaml")
+    assert build.main(["review", p]) == 2
+    assert build.main(["review", p, "--google", str(tmp_path / "nope.csv")]) == 2
+    binary = tmp_path / "x.csv"
+    binary.write_bytes(bytes(range(256)))
+    assert build.main(["review", p, "--google", str(binary)]) == 2
+    empty = tmp_path / "e.csv"
+    empty.write_text("")
+    assert build.main(["review", p, "--google", str(empty)]) == 2
+    assert "Traceback" not in capsys.readouterr().out

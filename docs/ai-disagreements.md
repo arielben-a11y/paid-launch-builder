@@ -1,6 +1,6 @@
 # Where I disagreed with the AI
 
-Logged when it happened (20 Dec 2026), in my working notes in Spanish; this is the English summary.
+Logged when it happened (20 and 21 Dec 2026), in my working notes in Spanish; this is the English summary.
 Each row: what the AI proposed, what I decided, and the number or reason behind it.
 
 | # | AI proposed | I decided | Why |
@@ -20,5 +20,6 @@ Each row: what the AI proposed, what I decided, and the number or reason behind 
 | 13 | Brand target impression share 90% | 80% to 90% | The last 10% is mixed queries where CPC can be too high for what it brings |
 | 14 | No competitor campaign | Small competitor test, 2-4% of Google | Standard in B2B SaaS; kept small so NonBrand keeps its budget |
 | 15 | Brand budget estimated from impression-share scenarios (100/90/80/70%) | Do not estimate: ask the account for the real impression share; provisional split until then | A budget built on an assumed impression share is a made-up number |
+| 16 | (Build) Block the whole launch while a conversion event is unverified: no files until the Meta trial event is fixed | The plan launches anyway: tracking is fixed during the month, the risk is flagged, and after the upload a reviewer checks the platforms against the plan | Stopping the launch for a tracking bug stops an account that still brings ~50 real Meta trials a week. And a correct file does not prove the platform ended up matching the plan: check after the upload too |
 
-Rows 10, 7 (cross negatives) and 11 (target CPA range check) are encoded in the build: see `negatives_from`, `cross_negatives` and `target_cpa` in `plans/us_month1.yaml`.
+Rows 10, 7 (cross negatives), 11 (target CPA range check) and 16 (flagged launch on untrusted tracking, plus `build.py review`) are encoded in the build.

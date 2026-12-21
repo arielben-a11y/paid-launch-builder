@@ -1,6 +1,12 @@
-# Paid launch builder: plan in, launch-ready campaigns out
+# Paid launch builder: plan in, launch-ready campaigns out, platforms checked against the plan
 
-One YAML file describes the month's paid plan. One command checks it and writes the files you upload:
+One YAML file describes the month's paid plan. One command checks it and writes the files you upload; after the upload, a second command checks that what the platforms hold matches the plan.
+
+```
+plan.yaml -> build.py (validate) -> bulk files -> upload (Editor / Ads Manager) -> export -> build.py review -> 0 differences
+```
+
+What `build.py` writes:
 
 | Output | What it is |
 |---|---|
@@ -20,16 +26,24 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ```
 
 Files land in `out/`. Options: `--check` validates without writing, `--out folder` picks the folder.
+
+After uploading, export the account (Google Ads Editor: Account > Export, CSV; Meta Ads Manager: Export, CSV) and review it against the plan. The repo ships two example exports with mistakes planted in them:
+
+```bash
+.venv/bin/python build.py review plans/us_month1.yaml --google examples/google_export_after_upload.csv --meta examples/meta_export_after_upload.csv
+```
+
+It finds the 6 planted problems: a UK campaign nobody planned, a budget typed wrong, a keyword lost in the upload, UTMs dropped from one ad, an ad set targeting the UK. Exit code 1 and `out/review_report.md`. Run it on the files `build.py` just wrote and it reports a match.
 Tests: `.venv/bin/python -m pytest -q`. Python 3.9+, one dependency (PyYAML).
 
-## What it refuses to launch
+## What it refuses to launch, and what it launches with a flag
 
 Each rule comes from something that went wrong in the account data, or from a common way launches break.
 The tool lists every problem at once, with where it is and how to fix it, and exits with code 1.
 
 | Rule | Why it exists |
 |---|---|
-| A campaign optimising for a conversion event that is not verified, was verified before the last funnel change, or was verified for another market | Signup flow v3 (22/09) broke the Meta trial event: Meta reported ~half the real trials and Advantage+ optimised blind. The UK campaign recorded 0 conversions on 4,944 clicks |
+| A campaign on an untrusted conversion event (not verified, verified before the last funnel change, or verified for another market) **launches, flagged**, but only with a fix date, a fallback measure (e.g. analytics trials by `utm_content`) and no cost cap or target CPA | Signup flow v3 (22/09) broke the Meta trial event: Meta reported ~half the real trials. The account still brings real trials, so tracking is fixed during the month instead of stopping it; meanwhile the platform must not chase a target on a signal that misses half the trials. The summary marks those campaigns AT RISK and the checklist carries the fix |
 | Shared budgets across markets (and shared budgets in general) | Search_NonBrand_UK launched inside the US shared budget and took ~31% of US spend with 0 conversions |
 | Campaign budgets over the monthly total, or not adding up to each channel's budget | Stay inside USD 120K |
 | Meta/Google split outside the plan's tolerance | The split is a decision; drift is a mistake |
@@ -45,15 +59,19 @@ It also writes, from the plan: brand terms as negatives in every non-brand campa
 
 ## Reuse it for the next launch
 
-Copy a plan, edit it, run it. No code changes. `plans/uk_test_month2.yaml` is the second example: the UK re-opened as its own capped test, in GBP, Google only, with a conversion event verified for GB. To see the guardrails, change one line and re-run:
+Copy a plan, edit it, run it. No code changes. `plans/uk_test_month2.yaml` is the second example: the UK re-opened as its own capped test, in GBP, Google only, with a conversion event verified for GB. To see a guardrail, put a cost cap on the Meta campaign, whose trial event is still broken, and re-run:
 
 ```bash
-# in plans/us_month1.yaml set tracking.events.meta_trial.verified: false
+# in plans/us_month1.yaml, under Prospecting_AdvantagePlus_US: bid_strategy: cost_cap and add cost_cap: 260
 .venv/bin/python build.py plans/us_month1.yaml
-# -> conversion event 'meta_trial' is not verified. Do not launch: the platform would optimise blind...
+# -> event 'meta_trial' is not verified: no cost cap or target CPA on an untrusted event...
 ```
 
-A plan has five parts: `account` (budget, currency, launch date, CPA range, channel split, brand terms, naming, UTMs, extra checklist steps), `tracking` (conversion events with verification date and evidence), `meta`, `google` (campaigns with market, language, budget, expected CPA, reason, bidding, ad sets or ad groups, ads). For a new market change `market`, `language` (2-letter code, default `en`), `currency`, the `_US` name suffix and the markets each conversion event was verified for. Mark a deliberate experiment with `test: true` to accept an expected CPA above the target. `plans/us_month1.yaml` is commented field by field.
+A plan has five parts: `account` (budget, currency, launch date, CPA range, channel split, brand terms, naming, UTMs, extra checklist steps), `tracking` (conversion events: verified with date and evidence, or not yet, with `fix_by` and `measure_with`), `meta`, `google` (campaigns with market, language, budget, expected CPA, reason, bidding, ad sets or ad groups, ads). For a new market change `market`, `language` (2-letter code, default `en`), `currency`, the `_US` name suffix and the markets each conversion event was verified for. Mark a deliberate experiment with `test: true` to accept an expected CPA above the target. `plans/us_month1.yaml` is commented field by field.
+
+## Upload paths: today and next
+
+Today: bulk files, imported in Google Ads Editor (its Check changes validates before Post) and Meta Ads Manager (the import shows errors before publishing). Next: a browser agent driving those same import screens, then the Google Ads and Meta APIs with their `validate_only` dry runs, and MCP (Meta's official server can write; Google's is read-only, so it serves the review). The review works the same in every path. Comparison, order and sources: [docs/upload-options.md](docs/upload-options.md).
 
 ## File formats and sources
 
@@ -63,14 +81,18 @@ A plan has five parts: `account` (budget, currency, launch date, CPA range, chan
 
 ## How I worked with AI
 
-I used Claude (Claude Code) for the data analysis, the campaign plan and this build. The full chat history is linked in the submission doc. How I kept the AI honest:
+I used Claude (Claude Code) for the data analysis, the campaign plan and this build. The full chat history is linked in the submission doc.
+
+Context that explains the history: I did not start from a blank AI. I work with a set of my own Claude skills (QA, security review, writing without an AI tone, model routing) built over earlier projects, and each one stores what it learned every time it is used. So the AI came in with criteria I had already corrected before, and fewer disagreements show up here than a first session would produce. They are not disagreements, but they are steering.
+
+How I kept the AI honest on this assessment:
 
 1. **Blind cross-analysis.** After the first analysis of the data (mine, with Claude), a separate AI agent analysed it blind, without those notes. Comparing the two corrected three of my conclusions: Meta did not match analytics before the break (it over-reported ~8%, then under-reported ~48%); the retargeting window change was "not conclusive", not "no effect"; and brand incrementality is not proven (when brand was cut, organic did not rise), so brand keeps its own budget and gets a holdout test instead of being cut.
 2. **Three review agents** (in `.claude/agents/`, prompts in Spanish, my working language):
    - `atlas-challenger`: a senior media buyer who attacks every structure, budget and scaling decision with the data.
    - `atlas-panel`: the hiring team (Head of Brand, technical founder, sceptical media buyer) scoring each draft.
    - `atlas-qa-build`: clones this repo clean, follows only this README, and tries to break the build.
-3. **A disagreement log**, written when each disagreement happened: [docs/ai-disagreements.md](docs/ai-disagreements.md). 15 decisions where I overruled the AI, with the number behind each. Three of them are now rules in this tool.
+3. **A disagreement log**, written when each disagreement happened: [docs/ai-disagreements.md](docs/ai-disagreements.md). 16 decisions where I overruled the AI, with the number behind each. Four of them shaped this tool: the last one turned the tracking check from a hard stop into a flagged launch, and added the review step after the upload.
 4. **Tests that try to break it.** Besides one test per rule, a test puts junk (empty, text, numbers, lists) into every field of the plan and checks the tool never crashes with a traceback. It caught several crashes on malformed plans while the tool was being built; all fixed.
 
 ## Files
@@ -79,6 +101,8 @@ I used Claude (Claude Code) for the data analysis, the campaign plan and this bu
 build.py                 the whole tool (validation + output), standard library + PyYAML
 plans/us_month1.yaml     month-1 plan (draft of the Task 1 structure)
 plans/uk_test_month2.yaml second launch: UK as its own capped test
+examples/                platform exports with planted mistakes, for the review demo
+docs/upload-options.md   bulk files, browser agent, APIs, MCP: how each uploads and is checked
 tests/test_build.py      pytest suite
 docs/ai-disagreements.md where I overruled the AI
 .claude/agents/          the review agents
