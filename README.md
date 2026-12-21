@@ -128,7 +128,7 @@ How I kept the AI honest on this assessment:
    - `atlas-challenger`: a senior media buyer who attacks every structure, budget and scaling decision with the data.
    - `atlas-panel`: the hiring team (Head of Brand, technical founder, sceptical media buyer) scoring each draft.
    - `atlas-qa-build`: clones this repo clean, follows only this README, and tries to break the build.
-3. **A disagreement log**, written when each disagreement happened: [docs/ai-disagreements.md](docs/ai-disagreements.md). 26 decisions where I overruled the AI, each marked with its task (Task 1: 18, Task 2: 4, Task 3: 4), with the number behind each. Nine of them are encoded in this tool (listed under the table): row 16 turned the tracking check from a hard stop into a flagged launch and added the review step after the upload; row 23 made the daily live review a built workflow instead of a next step.
+3. **A disagreement log**, written when each disagreement happened: [docs/ai-disagreements.md](docs/ai-disagreements.md). 27 decisions where I overruled the AI, grouped by task (Task 1: 18, Task 2: 5, Task 3: 4), with the number behind each. Ten of them are encoded in this tool (listed under the table): row 19 turned the tracking check from a hard stop into a flagged launch and added the review step after the upload; row 20 made the daily live review a built workflow instead of a next step.
 4. **Tests that try to break it.** Besides one test per rule, a test puts junk (empty, text, numbers, lists) into every field of the plan and checks the tool never crashes with a traceback. It caught several crashes on malformed plans while the tool was being built; all fixed.
 
 ## Files
@@ -152,7 +152,7 @@ docs/ai-disagreements.md where I overruled the AI
 
 ## Task 3 data checks
 
-`checks/task3_checks.py` recomputes every data number in the Task 3 answer (measurement gaps, the UK zero, Brand vs non-Brand, table reconciliation, ad CPA ranges, winner-rule odds, doubling scenarios) from the assessment Excel, read-only:
+`checks/task3_checks.py` recomputes every data number in the Task 3 answer (measurement gaps, the UK zero, Brand vs non-Brand, table reconciliation, ad CPA ranges, winner-rule odds, doubling scenarios) from the assessment Excel, read-only. The Excel is not in the repo: download the assessment sheet with File > Download > Microsoft Excel (.xlsx). `pandas` and `openpyxl` come with `requirements.txt`.
 
 ```bash
 .venv/bin/python checks/task3_checks.py path/to/Paid_Performance_Assessment_Data.xlsx

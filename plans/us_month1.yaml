@@ -1,7 +1,6 @@
 # Month-1 rebuild of the paid account (Task 1 of the assessment).
 #
-# DRAFT: this file follows the Task 1 structure as of 20 Dec 2026 (Meta in one campaign, Google 60K split in
-# four campaigns with their own budgets). It is replaced by the final Task 1 version when it is closed.
+# The Task 1 structure: Meta in one campaign, Google 60K split in four US campaigns with their own budgets.
 #
 # Tracking state as of today: the Meta trial event is broken (it stopped firing on signup flow v3, 22/09) and
 # gets fixed during the month. The plan still launches: Meta runs with no cost cap, is judged on PostHog trials by
@@ -33,7 +32,7 @@ tracking:
       event: START_TRIAL
       markets: [US]
       verified: false                       # broken since signup v3 (Meta reports ~half of PostHog's trials)
-      fix_by: 2027-01-14                    # pixel + CAPI on the new signup pages, deduplicated
+      fix_by: 2027-01-11                    # pixel + CAPI on the new signup pages, deduplicated
       measure_with: PostHog trials with utm_source=facebook, per ad via utm_content
     google_trial:
       platform: google
@@ -57,12 +56,10 @@ meta:
         One campaign, one ad set: 3 campaigns split ~64 trials/week so none left learning (39, 17, 7.5).
         Targeting stays broad; the creative does the targeting. Best CPA in the healthy period (~211 reported).
       checklist:
-        - Use Push delivery to this ad for the 4 new concepts each week (~23% of daily budget, decide at USD 860 spend)
-        - Ramp the budget in steps (1,190 / 1,500 / 1,850 / 2,170 a day, every 3 days) to avoid resetting learning
+        - Use Push delivery to this ad for the 4 new concepts each week (~25% of daily budget, decide at USD 860 spend)
+        - Ramp the budget in steps (1,190 / 1,450 / 1,750 / 1,935 a day, every 3 days) to avoid resetting learning
       ad_sets:
         - name: Broad_NewCustomers
-          age_min: 25
-          age_max: 65
           exclude: [Trial starters 180d, Customers]
           ads:
             - name: UGC_Founder_v2
