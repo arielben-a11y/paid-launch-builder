@@ -60,7 +60,7 @@ cp .env.example .env.local          # fill in the Google Ads credentials (see th
 
 ## Automated: CI and a daily review
 
-- **CI** (`.github/workflows/ci.yml`, every push): the tests on Python 3.9 and 3.12, every plan in `plans/` through `--check`, and the review run on the planted-mistake exports (must find them) and on the tool's own files (must match). No credentials.
+- **CI** (`.github/workflows/ci.yml`, every push): the tests on Python 3.10 and 3.12 (3.9 is tested locally; GitHub no longer ships it), every plan in `plans/` through `--check`, and the review run on the planted-mistake exports (must find them) and on the tool's own files (must match). No credentials.
 - **Daily live review** (`.github/workflows/daily-review.yml`): runs `review --google-live` and fails the run on any difference, so GitHub emails the owner the day a budget or a UTM changes. It is **off**: it only runs by hand (Actions > Daily live review > Run workflow). To turn it on, add the repository secrets `GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET`, `GOOGLE_ADS_REFRESH_TOKEN`, `GOOGLE_ADS_LOGIN_CUSTOMER_ID`, `GOOGLE_ADS_CUSTOMER_ID` (Settings > Secrets and variables > Actions) and uncomment the two `schedule` lines. A refresh token from an OAuth app in testing mode expires after 7 days: publish the OAuth app before scheduling it.
 
 ## What it refuses to launch, and what it launches with a flag
