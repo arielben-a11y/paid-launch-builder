@@ -12,7 +12,7 @@ I didn't work with one chat. Every draft went through agents I had already built
 | atlas-challenger | Senior B2B SaaS media buyer playing devil's advocate: attacks every structure, budget, winner rule and scaling decision, asks which number backs it | `.claude/agents/atlas-challenger.md` |
 | atlas-panel | The hiring team scoring each draft against the brief (Head of Brand, technical founder, skeptical media buyer) | `.claude/agents/atlas-panel.md` |
 | atlas-qa-build | Clones the build clean, runs it from the README only and tries to break it | `.claude/agents/atlas-qa-build.md` |
-| Analyst + reviewer | My own account-analysis method: one agent builds the analysis, a second one recomputes and challenges every number (source, comparable period, sample size, what would refute it) | Run on Task 3 |
+| Deep account analysis (analyst + reviewer) | My own account-analysis skill, the one I use with clients: one agent builds the analysis, a second one recomputes and challenges every number (source, comparable period, sample size, what would refute it). Run on Task 3 | `.claude/skills/analisis-performance-cliente/SKILL.md` (in Spanish) |
 | Blind analyst | Analysed the Excel without seeing my notes, to compare against my own read | Run on day 1 |
 
 The planning model drafts; the agents run on a cheaper model, and the review agents only read. Every number that reaches a deliverable is recomputed from the Excel (`checks/task3_checks.py` for Task 3).
