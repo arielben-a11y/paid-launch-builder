@@ -1,0 +1,154 @@
+# Demo plan for the live Google Ads TEST account (build.py push / review --google-live).
+#
+# The Search campaigns of plans/us_month1.yaml, unchanged except two things:
+#   - landing pages point at a page that loads (https://www.example.com/?lp=...). The month-1 plan still uses
+#     placeholder paths that return 404, and Google rejects those ads (DESTINATION_NOT_WORKING): run
+#     `build.py push plans/us_month1.yaml --google --validate-only` to see it catch them;
+#   - no PMax: the API push does not create Performance Max yet (it needs image and logo assets), so it stays on
+#     the Editor file. Budgets and the Google-only split follow from that.
+# Test accounts serve no ads and spend nothing.
+
+account:
+  name: Live demo, Google Search only (test account)
+  launch_date: 2027-01-04
+  days_in_month: 31
+  currency: USD
+  monthly_budget: 43000
+  cpa_target: {min: 250, max: 280}
+  channel_split: {google: 1.0, tolerance: 0}
+  brand_terms: [agentstack]
+  naming: {market_suffix: true}
+  utm:
+    source: {google: google}
+    medium: paid
+
+tracking:
+  last_funnel_change: 2026-09-22
+  events:
+    google_trial:
+      platform: google
+      event: Trial signup
+      markets: [US]
+      verified: true
+      verified_on: 2026-10-11
+      evidence: Google-reported trials track PostHog's google source week by week (correlation 0.97), also after signup v3
+
+google:
+  budget: 43000
+  campaigns:
+    - name: Search_NonBrand_US
+      type: search
+      market: US
+      language: en                          # ad language targeting (2-letter code); default en
+      budget: 30000
+      expected_cpa: 292                     # NonBrand CPA before the UK campaign took its budget
+      conversion_event: google_trial
+      bid_strategy: manual_cpc              # keyword-level control, reviewed daily by the auction agent
+      reason: >-
+        The demand engine. Lost ~30% of its spend to the UK campaign in a shared budget; now has its own budget,
+        +20% over its best week.
+      negative_keywords: [free, jobs, course, login]
+      ad_groups:
+        - name: AI_Agents_Marketing
+          max_cpc: 4.5
+          keywords:
+            - {text: ai agents for marketing, match: phrase}
+            - {text: ai marketing agents, match: exact}
+          ads:
+            - final_url: https://www.example.com/?lp=ai-agents
+              path1: ai-agents
+              headlines: [AI Agents for Marketing, Start a Free 14-Day Trial, Built for Agencies, Reports in Minutes]
+              descriptions: [Research, reporting and outreach agents in one workspace. Try it free., No credit card needed. Set up in 10 minutes.]
+        - name: Agency_Reporting
+          max_cpc: 4.2
+          keywords:
+            - {text: agency reporting software, match: phrase}
+            - {text: automated client reporting, match: exact}
+          ads:
+            - final_url: https://www.example.com/?lp=reporting
+              path1: reporting
+              headlines: [Automated Client Reports, Agency Reporting in Minutes, Start a Free Trial, Built for Agencies]
+              descriptions: [Client reports built by agents from your data. Review, send, done., Free 14-day trial. Cancel anytime.]
+        - name: Marketing_Automation
+          max_cpc: 4.0
+          keywords:
+            - {text: marketing automation for agencies, match: phrase}
+            - {text: marketing workflow automation, match: exact}
+          ads:
+            - final_url: https://www.example.com/?lp=automation
+              path1: automation
+              headlines: [Automate Agency Workflows, Agents That Do the Busywork, Free 14-Day Trial]
+              descriptions: [Hand research, reports and outreach to agents. Keep the strategy., Set up in 10 minutes. No credit card.]
+        - name: Tool_Consolidation
+          max_cpc: 4.0
+          keywords:
+            - {text: all in one marketing platform, match: phrase}
+            - {text: marketing tool stack, match: exact}
+          ads:
+            - final_url: https://www.example.com/?lp=platform
+              path1: platform
+              headlines: ["One Stack, Not Three Tools", All-in-One for Agencies, Start a Free Trial]
+              descriptions: [Replace your reporting, research and outreach tools with one workspace., 14-day free trial.]
+
+    - name: Search_Brand_US
+      type: search
+      market: US
+      budget: 11000
+      expected_cpa: 154
+      conversion_event: google_trial
+      bid_strategy: manual_cpc
+      is_brand: true
+      cross_negatives: true                 # every brand search lands in exactly one ad group
+      reason: >-
+        Cheapest trials (CPA 154) and budget-limited since the UK launch. Four ad groups by intent, manual CPC,
+        aim for 80% to 90% impression share; final budget once the account shares real impression share.
+      ad_groups:
+        - name: Brand_Only
+          max_cpc: 1.8
+          keywords: [{text: agentstack, match: exact}]
+          ads:
+            - final_url: https://www.example.com/
+              headlines: [AgentStack Official Site, Start Your Free Trial, AI Agents for Agencies]
+              descriptions: [The official AgentStack site. Start a free 14-day trial., Agents for research, reporting and outreach.]
+        - name: Brand_Intent
+          max_cpc: 1.8
+          keywords: [{text: agentstack pricing, match: exact}, {text: agentstack reviews, match: exact}]
+          ads:
+            - final_url: https://www.example.com/?lp=pricing
+              headlines: [AgentStack Pricing, Plans for Every Agency, Try It Free for 14 Days]
+              descriptions: [See plans and pricing. Start free, upgrade when it works for you., No credit card to start.]
+        - name: Brand_Action
+          max_cpc: 1.8
+          keywords: [{text: agentstack free trial, match: exact}, {text: agentstack sign up, match: exact}]
+          ads:
+            - final_url: https://www.example.com/?lp=trial
+              headlines: [Start Your AgentStack Trial, Free for 14 Days, Set Up in 10 Minutes]
+              descriptions: [Create your account and run your first agent today., No credit card needed.]
+        - name: Brand_Solution
+          max_cpc: 1.8
+          keywords: [{text: agentstack reporting, match: exact}, {text: agentstack ai agents, match: exact}]
+          ads:
+            - final_url: https://www.example.com/?lp=reporting
+              headlines: [AgentStack Reporting, Client Reports by Agents, Start a Free Trial]
+              descriptions: [Client reports built from your data in minutes., Try the full product free for 14 days.]
+
+    - name: Search_Competitor_US
+      type: search
+      market: US
+      budget: 2000                          # 3.3% of Google: a test, judged on CTR/CVR in month 1, on CPA in month 2
+      expected_cpa: 600
+      test: true                            # a test may run above the CPA target; it still counts in the blended CPA
+      conversion_event: google_trial
+      bid_strategy: manual_cpc
+      reason: Small test on the biggest competitors, built from search terms and auction insights.
+      ad_groups:
+        - name: Competitor_Alternatives
+          max_cpc: 6.0
+          keywords:
+            - {text: competitor one alternative, match: phrase}   # replace with real names from auction insights
+            - {text: competitor two alternative, match: phrase}
+          ads:
+            - final_url: https://www.example.com/?lp=compare
+              path1: compare
+              headlines: ["Looking for an Alternative?", "AI Agents, Not Just Reports", Free 14-Day Trial]
+              descriptions: [See how agencies switch in a day. Compare features side by side., Start free, no credit card.]

@@ -861,18 +861,26 @@ def compare(label, plan_e, live_e, fields, cols, diffs, unchecked):
                 diffs.append("%s %s NOT IN THE PLAN: %s" % (label, kind, show(key)))
 
 
-def review(m, google_path=None, meta_path=None):
-    """Return (differences, unchecked columns, notes)."""
+def review(m, google_path=None, meta_path=None, google_live=None):
+    """Return (differences, unchecked columns, notes). google_live = (rows, columns) read from the API."""
     diffs, unchecked, notes = [], set(), []
     for label, path, rows_fn, ent_fn, fields in (
             ("Google", google_path, google_rows, google_entities, GOOGLE_FIELDS),
             ("Meta", meta_path, meta_rows, meta_entities, META_FIELDS)):
         planned = [{norm_key(k): str(v) for k, v in r.items()} for r in rows_fn(m)]
-        if not path:
+        if label == "Google" and google_live is not None:
+            live, cols = google_live
+            path = "the live Google Ads account"
+            for r in live:
+                if r.get("shared budget") == "Yes":
+                    diffs.append("Google campaign %s uses a SHARED budget: the plan gives every campaign its own"
+                                 % r.get("campaign"))
+        elif not path:
             if planned:
                 notes.append("%s: no export given, not reviewed" % label)
             continue
-        live, cols = read_table(path)
+        else:
+            live, cols = read_table(path)
         key_col = "campaign" if label == "Google" else "campaign name"
         if key_col not in cols:
             raise ValueError("%s has no '%s' column: it does not look like a %s export (got: %s)"
@@ -882,7 +890,8 @@ def review(m, google_path=None, meta_path=None):
             diffs.append("%s: no campaign in this export matches the plan. Wrong export, or wrong plan?" % label)
         compare(label, plan_e, live_e, fields, cols, diffs, unchecked)
         n = sum(len(v) for v in plan_e.values())
-        notes.append("%s: %d planned items compared against %d export rows" % (label, n, len(live)))
+        notes.append("%s: %d planned items compared against %d %s rows" % (
+            label, n, len(live), "live account" if path == "the live Google Ads account" else "export"))
     return diffs, sorted(unchecked), notes
 
 
@@ -892,10 +901,16 @@ def review_main(argv):
     ap.add_argument("plan", help="path to the plan YAML")
     ap.add_argument("--google", help="Google Ads Editor export (CSV, UTF-8 or UTF-16)")
     ap.add_argument("--meta", help="Meta Ads Manager export (CSV)")
+    ap.add_argument("--google-live", action="store_true",
+                    help="read Google from the account through the API (.env.local) instead of an export")
+    ap.add_argument("--env", default=".env.local", help="credentials file for --google-live (default: .env.local)")
     ap.add_argument("--out", default="out", help="folder for review_report.md (default: out)")
     args = ap.parse_args(argv)
-    if not args.google and not args.meta:
-        print("ERROR: give at least one export: --google file.csv and/or --meta file.csv")
+    if args.google and args.google_live:
+        print("ERROR: use --google file.csv or --google-live, not both")
+        return 2
+    if not args.google and not args.meta and not args.google_live:
+        print("ERROR: give at least one source: --google file.csv or --google-live, and/or --meta file.csv")
         return 2
     data, problem = load(args.plan)
     if problem:
@@ -905,8 +920,22 @@ def review_main(argv):
     if chk.errors:
         print("ERROR: the plan itself has %d problem(s); run: python build.py %s" % (len(chk.errors), args.plan))
         return 2
+    live = None
+    if args.google_live:
+        client, problem = google_client(args.env)
+        if problem:
+            print("ERROR: " + problem)
+            return 2
+        import google_ads
+        try:
+            live = google_ads.live_rows(client)
+        except google_ads.ApiError as e:
+            print("ERROR: could not read the Google Ads account: %s" % e)
+            for _, msg in e.details:
+                print("  - " + msg)
+            return 2
     try:
-        diffs, unchecked, notes = review(m, args.google, args.meta)
+        diffs, unchecked, notes = review(m, args.google, args.meta, live)
     except (OSError, ValueError, csv.Error) as e:
         print("ERROR: could not read the export: %s" % (getattr(e, "strerror", None) or e))
         return 2
@@ -929,10 +958,127 @@ def review_main(argv):
     return 1 if diffs else 0
 
 
+# ----------------------------------------------------------------------------------------------
+# Push: the same Editor rows, sent to the Google Ads API (test accounts only)
+# ----------------------------------------------------------------------------------------------
+def google_client(env_path):
+    """(client, None) or (None, what is missing). Never prints a credential or an account id."""
+    import google_ads
+    cfg, missing = google_ads.load_env(env_path)
+    if missing:
+        where = env_path if os.path.isfile(env_path) else "%s (file not found)" % env_path
+        return None, ("Google Ads credentials missing in %s: %s. Copy .env.example to .env.local and fill it "
+                      "(see README, 'Live Google Ads'). The file-based commands work without it."
+                      % (where, ", ".join(missing)))
+    try:
+        return google_ads.Client(cfg), None
+    except ImportError:
+        return None, "the 'requests' package is missing. Run: pip install -r requirements.txt"
+
+
+def push(m, client, validate_only, say=print):
+    """Send each Google campaign of the plan. Returns exit code: 0 all accepted/created, 1 rejected, 2 refused."""
+    import google_ads as ga
+    try:
+        info = client.search("SELECT customer.test_account, customer.currency_code FROM customer LIMIT 1")
+        cust = info[0].get("customer", {}) if info else {}
+        existing = ga.campaign_ids(client)
+    except ga.ApiError as e:
+        say("ERROR: could not read the Google Ads account: %s" % e)
+        for _, msg in e.details:
+            say("  - " + msg)
+        return 2
+    if not cust.get("testAccount"):
+        say("REFUSED: this is not a Google Ads test account. This tool only writes to test accounts "
+            "(they serve no ads); production launches go through Google Ads Editor with the CSV.")
+        if not validate_only:
+            return 2
+        say("(--validate-only writes nothing, so it continues)")
+    if cust.get("currencyCode") and cust["currencyCode"] != m["currency"]:
+        say("REFUSED: the account is in %s but the plan is in %s: every budget would be wrong"
+            % (cust["currencyCode"], m["currency"]))
+        return 2
+    campaigns = ga.split_by_campaign(google_rows(m))
+    if not campaigns:
+        say("The plan has no Google campaigns: nothing to push.")
+        return 0
+    results, ready = [], []
+    mode = "validate only, nothing is created" if validate_only else "creating, everything paused"
+    say("Google Ads API push (%s): %d campaign(s) in the plan\n" % (mode, len(campaigns)))
+    for name, rows in campaigns.items():
+        why = ga.unsupported(rows)
+        if why:
+            results.append((name, "SKIPPED", [why]))
+            continue
+        if name in existing:
+            results.append((name, "EXISTS", ["already in the account: not touched (run review --google-live)"]))
+            continue
+        ops, labels = ga.campaign_operations(client.customer, rows)
+        try:
+            client.mutate(ops, validate_only=True)
+            results.append((name, "ACCEPTED", ["%d operations checked by Google" % len(ops)]))
+            ready.append((name, ops))
+        except ga.ApiError as e:
+            reasons = ["%s: %s" % (labels[i] if i is not None and i < len(labels) else "request", msg)
+                       for i, msg in e.details] or [str(e)]
+            results.append((name, "REJECTED", reasons))
+    rejected = [r for r in results if r[1] == "REJECTED"]
+    if not validate_only and not rejected:
+        for name, ops in ready:
+            try:
+                client.mutate(ops)
+                results[[r[0] for r in results].index(name)] = (name, "CREATED", ["%d operations, paused" % len(ops)])
+            except ga.ApiError as e:
+                results[[r[0] for r in results].index(name)] = (name, "FAILED", [m_ for _, m_ in e.details] or [str(e)])
+    for name, status, lines in results:
+        say("  %-9s %s" % (status, name))
+        for line in lines:
+            say("            - " + line)
+    failed = [r for r in results if r[1] in ("REJECTED", "FAILED")]
+    if failed and not validate_only:
+        say("\nNothing was created: Google rejected %d campaign(s). Fix the plan and push again." % len(rejected)
+            if rejected else "\n%d campaign(s) failed while creating; the rest were created." % len(failed))
+    elif validate_only:
+        say("\n%d accepted, %d rejected, %d skipped. Nothing was created."
+            % (sum(r[1] == "ACCEPTED" for r in results), len(rejected),
+               sum(r[1] in ("SKIPPED", "EXISTS") for r in results)))
+    else:
+        say("\nDone. Everything is paused. Check it against the plan: python build.py review PLAN --google-live")
+    return 1 if failed else 0
+
+
+def push_main(argv):
+    ap = argparse.ArgumentParser(prog="build.py push",
+                                 description="Send the plan's Google campaigns to a Google Ads TEST account by API")
+    ap.add_argument("plan", help="path to the plan YAML")
+    ap.add_argument("--google", action="store_true", help="push the Google campaigns (Meta stays on files)")
+    ap.add_argument("--validate-only", action="store_true", help="Google checks every operation, nothing is created")
+    ap.add_argument("--env", default=".env.local", help="credentials file (default: .env.local)")
+    args = ap.parse_args(argv)
+    if not args.google:
+        print("ERROR: say which platform: --google (Meta is uploaded with meta_bulk_import.csv)")
+        return 2
+    data, problem = load(args.plan)
+    if problem:
+        print("ERROR: " + problem)
+        return 2
+    chk, m = validate(data)
+    if chk.errors:
+        print("ERROR: the plan has %d problem(s); nothing was sent. Run: python build.py %s" % (len(chk.errors), args.plan))
+        return 1
+    client, problem = google_client(args.env)
+    if problem:
+        print("ERROR: " + problem)
+        return 2
+    return push(m, client, args.validate_only)
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     if argv[:1] == ["review"]:
         return review_main(argv[1:])
+    if argv[:1] == ["push"]:
+        return push_main(argv[1:])
     ap = argparse.ArgumentParser(description="Plan (YAML) -> Google Ads Editor CSV + Meta bulk import CSV + summary + "
                                              "checklist. After uploading: python build.py review PLAN --google X --meta Y")
     ap.add_argument("plan", help="path to the plan YAML")

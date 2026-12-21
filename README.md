@@ -1,10 +1,13 @@
 # Paid launch builder: plan in, launch-ready campaigns out, platforms checked against the plan
 
-One YAML file describes the month's paid plan. One command checks it and writes the files you upload; after the upload, a second command checks that what the platforms hold matches the plan.
+One YAML file describes the month's paid plan. One command checks it and writes the files you upload (or pushes it to Google Ads by API); after the upload, a second command checks that what the platforms hold matches the plan, and can run every day.
 
 ```
 plan.yaml -> build.py (validate) -> bulk files -> upload (Editor / Ads Manager) -> export -> build.py review -> 0 differences
+                                 \-> build.py push --google (API, validate_only first) -> build.py review --google-live
 ```
+
+Why the second half matters: the expensive mistake in paid is rarely on launch day. It is in week 3, when someone changes a budget or breaks a UTM and nobody sees it. The review reads the account and compares it with the plan, so that change shows up the same day.
 
 What `build.py` writes:
 
@@ -34,7 +37,26 @@ After uploading, export the account (Google Ads Editor: Account > Export, CSV; M
 ```
 
 It finds the 5 planted mistakes (6 differences): a UK campaign nobody planned (the campaign and its location), a budget typed wrong, a keyword lost in the upload, UTMs dropped from one ad, an ad targeting the UK. Exit code 1 and `out/review_report.md`. Run it on the files `build.py` just wrote and it reports a match (exit 0). It compares the columns the export has and lists the ones it could not check; an export that is not from the platform, or from another plan, is called out. Exit code 2 = a file could not be read (plan, export, or output folder).
-Tests: `.venv/bin/python -m pytest -q`. Python 3.9+, one dependency (PyYAML).
+Tests: `.venv/bin/python -m pytest -q` (63 tests; the Google Ads API is mocked, no test touches the network). Python 3.9+, PyYAML, and `requests` for the live commands.
+
+## Live on Google Ads (API, test account)
+
+The same rows the Editor file holds go to the Google Ads API. Meta stays on the bulk file (no API access yet).
+
+```bash
+cp .env.example .env.local          # fill in the Google Ads credentials (see the comments in the file)
+.venv/bin/python build.py push plans/demo_test_account.yaml --google --validate-only   # Google checks it, nothing is created
+.venv/bin/python build.py push plans/demo_test_account.yaml --google                   # creates it, everything paused
+.venv/bin/python build.py review plans/demo_test_account.yaml --google-live            # account vs plan: 0 differences
+```
+
+- `--validate-only` sends every campaign with `validateOnly`: Google runs its real checks (policy, limits, required fields) and writes nothing. Each campaign comes back ACCEPTED or REJECTED with the reason and the item it hit. On `plans/us_month1.yaml` it rejects the ads whose landing pages are placeholders that return 404 (`DESTINATION_NOT_WORKING`): a mistake an Editor import accepts.
+- `push` validates everything first and creates nothing if one campaign is rejected. Campaigns already in the account are left alone. Each campaign goes in one atomic request.
+- It only writes to a Google Ads **test account** (they serve no ads and spend nothing) and refuses any other, or an account whose currency differs from the plan's. Production launches go through Editor with the CSV, where a person clicks Post.
+- Performance Max is skipped with the reason: the API needs image and logo assets, which the plan does not carry yet. It stays on the Editor file. That is why the live demo uses `plans/demo_test_account.yaml`: the Search campaigns of the month-1 plan with landing pages that load.
+- `review --google-live` reads campaigns, budgets (and whether they are shared), status, bidding, target CPA, UTMs (final URL suffix), locations, campaign negatives, ad groups, max CPCs, keywords and negatives, ads and their URLs, and runs the same comparison as the CSV review. Add `--meta export.csv` for Meta. Without `.env.local` it says which variables are missing; the CSV review works as before.
+- `tools/set_budget.py CAMPAIGN 600` changes a budget in the test account (for the demo); `--restore PLAN` puts the plan's value back.
+- Nothing prints credentials or account ids: API errors pass through a redaction step.
 
 ## What it refuses to launch, and what it launches with a flag
 
@@ -59,7 +81,7 @@ It also writes, from the plan: brand terms as negatives in every non-brand campa
 
 ## Reuse it for the next launch
 
-Copy a plan, edit it, run it. No code changes. `plans/uk_test_month2.yaml` is the second example: the UK re-opened as its own capped test, in GBP, Google only, with a conversion event verified for GB. To see a guardrail, put a cost cap on the Meta campaign, whose trial event is still broken, and re-run:
+Copy a plan, edit it, run it (`build.py PLAN`, then `push` and `review` with the same file). No code changes. `plans/uk_test_month2.yaml` is the second example: the UK re-opened as its own capped test, in GBP, Google only, with a conversion event verified for GB. To see a guardrail, put a cost cap on the Meta campaign, whose trial event is still broken, and re-run:
 
 ```bash
 # in plans/us_month1.yaml, under Prospecting_AdvantagePlus_US: bid_strategy: cost_cap and add cost_cap: 260
@@ -71,7 +93,7 @@ A plan has five parts: `account` (budget, currency, launch date, CPA range, chan
 
 ## Upload paths: today and next
 
-Today: bulk files, imported in Google Ads Editor (its Check changes validates before Post) and Meta Ads Manager (the import shows errors before publishing). Next: a browser agent driving those same import screens, then the Google Ads and Meta APIs with their `validate_only` dry runs, and MCP (Meta's official server can write; Google's is read-only, so it serves the review). The review works the same in every path. Comparison, order and sources: [docs/upload-options.md](docs/upload-options.md).
+Today: bulk files, imported in Google Ads Editor (its Check changes validates before Post) and Meta Ads Manager (the import shows errors before publishing), and the Google Ads API for test accounts (`push`, with `validate_only` first). Next: Performance Max by API (image assets in the plan), the Meta Marketing API with its `validate_only`, a browser agent for the import screens, and MCP (Meta's official server can write; Google's is read-only, so it serves the review). The review works the same in every path. Comparison, order and sources: [docs/upload-options.md](docs/upload-options.md).
 
 ## File formats and sources
 
@@ -98,12 +120,16 @@ How I kept the AI honest on this assessment:
 ## Files
 
 ```
-build.py                 the whole tool (validation + output), standard library + PyYAML
+build.py                 the tool: validation, files, push, review (standard library + PyYAML)
+google_ads.py            Google Ads API over REST (v26): plan rows -> operations, account -> rows
+tools/set_budget.py      demo helper: change or restore a budget in the test account
+plans/demo_test_account.yaml  Search campaigns of month 1 with working landing pages, for the live demo
+.env.example             the credentials the live commands read (copy to .env.local, git-ignored)
 plans/us_month1.yaml     month-1 plan (draft of the Task 1 structure)
 plans/uk_test_month2.yaml second launch: UK as its own capped test
 examples/                platform exports with planted mistakes, for the review demo
 docs/upload-options.md   bulk files, browser agent, APIs, MCP: how each uploads and is checked
-tests/test_build.py      pytest suite
+tests/                   pytest suite (test_google_api.py: push and live review against a fake account)
 docs/ai-disagreements.md where I overruled the AI
 .claude/agents/          the review agents
 ```

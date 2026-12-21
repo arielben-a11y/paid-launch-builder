@@ -7,7 +7,7 @@ This page maps the upload step: what works today, what comes next, and how to ch
 |---|---|---|---|---|
 | **1. Bulk files** (today) | Working | Google Ads Editor (desktop) and Meta Ads Manager access | `build.py` validation, then Editor's **Check changes** before **Post**; Meta's import shows errors before publishing | Export the account, `build.py review` |
 | **2. Browser agent** | Next (not built yet), no keys needed | Claude in Chrome (or similar) driving the user's own logged-in session | Same as 1: the agent uploads the same files, stops at Editor's check / Meta's preview and screenshots it for a human | Same as 1; the agent can also run the export |
-| **3. APIs** | Phase 2 (not built yet) | Google Ads API developer token + OAuth; Meta app with `ads_management` and a system-user token | Every write runs first with `validate_only` (Google Ads API) or `execution_options=["validate_only"]` (Meta Marketing API): the platform checks it and writes nothing | Read the account back through the same API, same `review` comparison |
+| **3. APIs** | Google: working on test accounts (`build.py push`, Search campaigns; PMax next). Meta: next | Google Ads API developer token + OAuth; Meta app with `ads_management` and a system-user token | Every write runs first with `validate_only` (Google Ads API) or `execution_options=["validate_only"]` (Meta Marketing API): the platform checks it and writes nothing | Read the account back through the same API, same `review` comparison |
 | **4. MCP** | Phase 2 (not built yet), split by platform | Google: official Google Ads MCP server. Meta: official Meta Ads MCP server | Google's official server is **read-only**, so it cannot upload. Meta's can create and edit campaigns, ad sets and ads | Both can read the account: the natural source for `review` |
 
 ## Why the order
@@ -21,7 +21,7 @@ There is no "Ads Editor" for Meta (the old desktop Power Editor is gone): its eq
 
 ## The review is the same in every path
 
-`build.py review` compares the plan with what the account holds: campaigns, budgets, bidding, locations, ad groups, CPCs, keywords and negatives, ads, ad sets, conversion event, countries, URLs and UTMs, as far as the export has those columns (the report lists any it could not check). Today it reads exports. With the API or MCP only the reader changes (rows pulled from the account instead of a CSV); the comparison and the report stay.
+`build.py review` compares the plan with what the account holds: campaigns, budgets, bidding, locations, ad groups, CPCs, keywords and negatives, ads, ad sets, conversion event, countries, URLs and UTMs, as far as the export has those columns (the report lists any it could not check). It reads exports, and for Google also the live account (`review --google-live`): only the reader changes (rows pulled from the account instead of a CSV); the comparison and the report stay.
 
 ## Sources
 
